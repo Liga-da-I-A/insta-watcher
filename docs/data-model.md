@@ -365,11 +365,11 @@ O que o Chat ainda vai mandar, ou já tentou.
 
 ### scheduled_post
 
-Post da Agenda. `kind` (`IMAGE`, `CAROUSEL`), `caption`, `scheduled_at`, `status` (`SCHEDULED`, `PUBLISHING`, `PUBLISHED`, `FAILED`, `MISSED`, `UNCONFIRMED`), `attempts`, `locked_until` (posse do loop ou próxima tentativa), `container_id`, `publish_started_at` (gravado antes de `media_publish`), `ig_media_id`, `permalink`, `published_at`, `error`. Índice em `(status, scheduled_at)`.
+Post da Agenda. `kind` (`IMAGE`, `CAROUSEL`, `REELS`), `caption`, `scheduled_at`, `status` (`SCHEDULED`, `PUBLISHING`, `PUBLISHED`, `FAILED`, `MISSED`, `UNCONFIRMED`), `attempts`, `locked_until` (posse do loop ou próxima tentativa), `container_id`, `container_created_at` (conta os 30 min de espera do processamento), `share_to_feed` e `thumb_offset_ms` (só reel), `publish_started_at` (gravado antes de `media_publish`), `ig_media_id`, `permalink`, `published_at`, `error`. Índice em `(status, scheduled_at)`.
 
 ### media_asset
 
-Imagem enviada para a Agenda. `post_id` (nulo enquanto não entra num post), `position` no carrossel, `public_token` (nome do arquivo em `MEDIA_DIR` e da URL pública), `content_type`, `size_bytes`, `width`, `height`, `public_until` (fim da janela em que a Meta pode baixar).
+Imagem ou vídeo enviado para a Agenda. `post_id` (nulo enquanto não entra num post), `position` no carrossel, `public_token` (nome do arquivo em `MEDIA_DIR` e da URL pública; a extensão vem do tipo), `content_type` (`image/jpeg`, `video/mp4` ou `video/quicktime`), `size_bytes`, `width`, `height` (do vídeo, já girados), `duration_ms` (só vídeo), `public_until` (fim da janela em que a Meta pode baixar).
 
 ## Retenção
 
