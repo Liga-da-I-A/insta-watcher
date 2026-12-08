@@ -3,12 +3,11 @@ the publisher loop's job (app.publisher)."""
 
 import asyncio
 import os
-from datetime import datetime, timedelta
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api_models import (
@@ -16,7 +15,6 @@ from app.api_models import (
     MediaOut,
     PostIn,
     PostPatch,
-    PublishedOut,
     PublishNowIn,
     ScheduledPostOut,
     VerifyOut,
@@ -30,7 +28,6 @@ from app.media import (
     VideoInfo,
     check_jpeg,
     check_video,
-    is_video,
     media_path,
     new_token,
     part_path,
@@ -40,29 +37,30 @@ from app.media import (
 )
 from app.meta.errors import MetaError
 from app.meta.limits import IMAGE_MAX_BYTES, REEL_MAX_BYTES
-from app.models import InsightMedia, MediaAsset, PostKind, PostStatus, ScheduledPost
-from app.publisher import (
-    EDITABLE,
-    PostError,
-    attach_media,
-    check_caption,
-    check_media,
-    check_media_count,
-    post_media,
-    reset_for_publishing,
-    verify_unconfirmed,
-)
+from app.models import MediaAsset, PostKind, PostStatus, ScheduledPost
+from app.publisher import EDITABLE, PostError, reset_for_publishing, verify_unconfirmed
 from app.routers.admin import MetaDep, require_admin
 from app.routers.public import BodyTooLarge, SessionFactoryDep, SettingsDep, _read_limited
+from app.schedule import (
+    UNSET,
+    PostConflict,
+    PostNotFound,
+    check_range,
+    media_out,
+    post_out,
+    published_elsewhere,
+    scheduled_in_range,
+)
+from app.schedule import create_post as schedule_post
+from app.schedule import delete_post as unschedule_post
+from app.schedule import get_post as _find_post
+from app.schedule import update_post as reschedule_post
 
 router = APIRouter(prefix="/api/v1/schedule", dependencies=[Depends(require_admin)])
 
 # The video upload is the raw file as the body. The type is read from the file itself (ftyp),
 # so a generic Content-Type is fine too.
 VIDEO_CONTENT_TYPES = frozenset({"video/mp4", "video/quicktime", "application/octet-stream"})
-# A post may be scheduled a little in the past (the form was open a while): it goes out now.
-PAST_TOLERANCE = timedelta(minutes=5)
-MAX_RANGE = timedelta(days=62)
 
 
 def _wake(request: Request) -> None:
@@ -71,54 +69,16 @@ def _wake(request: Request) -> None:
         event.set()
 
 
-def _aware(value: datetime, name: str) -> datetime:
-    if value.tzinfo is None:
-        raise ApiError(422, f"{name} needs a timezone (e.g. 2026-12-10T12:00:00-03:00)")
-    return value
-
-
-def _future(value: datetime) -> datetime:
-    value = _aware(value, "scheduled_at")
-    if value < utcnow() - PAST_TOLERANCE:
-        raise ApiError(422, "scheduled_at is in the past: use 'publish now' instead")
-    return value
-
-
-def _media_out(asset: MediaAsset) -> MediaOut:
-    return MediaOut(
-        id=asset.id,
-        kind="VIDEO" if is_video(asset.content_type) else "IMAGE",
-        width=asset.width,
-        height=asset.height,
-        size_bytes=asset.size_bytes,
-        duration_ms=asset.duration_ms,
-    )
-
-
-async def _post_out(session: AsyncSession, post: ScheduledPost) -> ScheduledPostOut:
-    media = await post_media(session, post.id)
-    return ScheduledPostOut(
-        id=post.id,
-        kind=post.kind,
-        caption=post.caption,
-        scheduled_at=post.scheduled_at,
-        status=post.status,
-        error=post.error,
-        attempts=post.attempts,
-        permalink=post.permalink,
-        published_at=post.published_at,
-        media=[_media_out(m) for m in media],
-        editable=post.status in EDITABLE,
-        share_to_feed=post.share_to_feed,
-        thumb_offset_ms=post.thumb_offset_ms,
-    )
+def _api_error(exc: PostError) -> NoReturn:
+    status = 404 if isinstance(exc, PostNotFound) else 409 if isinstance(exc, PostConflict) else 422
+    raise ApiError(status, str(exc)) from None
 
 
 async def _get_post(session: AsyncSession, post_id: int) -> ScheduledPost:
-    post = await session.get(ScheduledPost, post_id)
-    if post is None:
-        raise ApiError(404, "post not found")
-    return post
+    try:
+        return await _find_post(session, post_id)
+    except PostError as exc:
+        _api_error(exc)
 
 
 # ---- media -------------------------------------------------------------------------------
@@ -151,7 +111,7 @@ async def upload_media(
         )
         session.add(asset)
         await session.flush()
-        return _media_out(asset)
+        return media_out(asset)
 
 
 @router.post("/videos", status_code=201)
@@ -191,7 +151,7 @@ async def upload_video(
         )
         session.add(asset)
         await session.flush()
-        return _media_out(asset)
+        return media_out(asset)
 
 
 @router.get("/media/{media_id}/file", response_class=Response)
@@ -222,42 +182,16 @@ async def calendar(
     start: Annotated[datetime, Query()],
     end: Annotated[datetime, Query()],
 ) -> CalendarOut:
-    start, end = _aware(start, "start"), _aware(end, "end")
-    if end <= start or end - start > MAX_RANGE:
-        raise ApiError(422, "end must come after start, at most 62 days later")
+    try:
+        start, end = check_range(start, end)
+    except PostError as exc:
+        _api_error(exc)
     async with session_factory() as session:
-        posts = list(
-            await session.scalars(
-                select(ScheduledPost)
-                .where(
-                    or_(
-                        and_(ScheduledPost.scheduled_at >= start, ScheduledPost.scheduled_at < end),
-                        and_(ScheduledPost.published_at >= start, ScheduledPost.published_at < end),
-                    )
-                )
-                .order_by(ScheduledPost.scheduled_at, ScheduledPost.id)
-            )
-        )
+        posts = await scheduled_in_range(session, start, end)
         ours = {p.ig_media_id for p in posts if p.ig_media_id}
-        published = await session.scalars(
-            select(InsightMedia)
-            .where(InsightMedia.posted_at >= start, InsightMedia.posted_at < end)
-            .order_by(InsightMedia.posted_at)
-        )
         return CalendarOut(
-            posts=[await _post_out(session, p) for p in posts],
-            published=[
-                PublishedOut(
-                    media_id=m.media_id,
-                    posted_at=m.posted_at,
-                    media_type=m.media_type,
-                    caption=m.caption,
-                    permalink=m.permalink,
-                    thumbnail_url=m.thumbnail_url or m.media_url,
-                )
-                for m in published
-                if m.media_id not in ours
-            ],
+            posts=[await post_out(session, p) for p in posts],
+            published=await published_elsewhere(session, start, end, ours),
             can_publish=settings.public_url is not None,
         )
 
@@ -266,30 +200,18 @@ async def calendar(
 async def create_post(
     body: PostIn, request: Request, session_factory: SessionFactoryDep
 ) -> ScheduledPostOut:
-    kind = PostKind(body.kind)
     try:
-        caption = check_caption(body.caption)
-        check_media_count(kind, len(body.media_ids))
-    except PostError as exc:
-        raise ApiError(422, str(exc)) from None
-    scheduled_at = _future(body.scheduled_at)
-    async with session_factory() as session, session.begin():
-        post = ScheduledPost(
-            kind=kind,
-            caption=caption,
-            scheduled_at=scheduled_at,
+        out = await schedule_post(
+            session_factory,
+            kind=PostKind(body.kind),
+            caption=body.caption,
+            scheduled_at=body.scheduled_at,
+            media_ids=body.media_ids,
             share_to_feed=body.share_to_feed,
-            thumb_offset_ms=body.thumb_offset_ms if kind == PostKind.REELS else None,
+            thumb_offset_ms=body.thumb_offset_ms,
         )
-        session.add(post)
-        await session.flush()
-        try:
-            await attach_media(session, post, body.media_ids)
-            check_media(kind, await post_media(session, post.id), post.thumb_offset_ms)
-        except PostError as exc:
-            raise ApiError(422, str(exc)) from None
-        await session.flush()
-        out = await _post_out(session, post)
+    except PostError as exc:
+        _api_error(exc)
     _wake(request)
     return out
 
@@ -298,53 +220,33 @@ async def create_post(
 async def update_post(
     post_id: int, body: PostPatch, request: Request, session_factory: SessionFactoryDep
 ) -> ScheduledPostOut:
-    async with session_factory() as session, session.begin():
-        post = await _get_post(session, post_id)
-        if post.status not in EDITABLE:
-            raise ApiError(409, f"a {post.status.lower()} post cannot be edited")
-        kind = PostKind(body.kind) if body.kind else PostKind(post.kind)
-        if body.share_to_feed is not None:
-            post.share_to_feed = body.share_to_feed
-        if "thumb_offset_ms" in body.model_fields_set:
-            post.thumb_offset_ms = body.thumb_offset_ms
-        if kind != PostKind.REELS:
-            post.thumb_offset_ms = None
-        try:
-            if body.caption is not None:
-                post.caption = check_caption(body.caption)
-            if body.media_ids is not None:
-                check_media_count(kind, len(body.media_ids))
-                await attach_media(session, post, body.media_ids)
-                await session.flush()
-            check_media(kind, await post_media(session, post.id), post.thumb_offset_ms)
-        except PostError as exc:
-            raise ApiError(422, str(exc)) from None
-        post.kind = kind
-        if body.scheduled_at is not None:
-            post.scheduled_at = _future(body.scheduled_at)
-        elif post.status == PostStatus.MISSED or post.scheduled_at < utcnow() - PAST_TOLERANCE:
-            raise ApiError(422, "choose a new date: the old one has passed")
-        reset_for_publishing(post)
-        await session.flush()
-        out = await _post_out(session, post)
+    try:
+        out = await reschedule_post(
+            session_factory,
+            post_id,
+            kind=PostKind(body.kind) if body.kind else None,
+            caption=body.caption,
+            scheduled_at=body.scheduled_at,
+            media_ids=body.media_ids,
+            share_to_feed=body.share_to_feed,
+            thumb_offset_ms=(
+                body.thumb_offset_ms if "thumb_offset_ms" in body.model_fields_set else UNSET
+            ),
+        )
+    except PostError as exc:
+        _api_error(exc)
     _wake(request)
     return out
 
 
 @router.delete("/posts/{post_id}", status_code=204)
-async def delete_post(
-    post_id: int, settings: SettingsDep, session_factory: SessionFactoryDep
-) -> Response:
+async def delete_post(post_id: int, session_factory: SessionFactoryDep) -> Response:
     """Removes the post from the calendar. A published post stays on Instagram: the API
     cannot delete it."""
-    async with session_factory() as session, session.begin():
-        post = await _get_post(session, post_id)
-        if post.status == PostStatus.PUBLISHING:
-            raise ApiError(409, "the post is being published right now")
-        for asset in await post_media(session, post.id):
-            asset.post_id = None  # orphan: the file is removed by maintenance
-            asset.public_until = None
-        await session.delete(post)
+    try:
+        await unschedule_post(session_factory, post_id)
+    except PostError as exc:
+        _api_error(exc)
     return Response(status_code=204)
 
 
@@ -361,7 +263,7 @@ async def publish_now(
         reset_for_publishing(post)
         post.scheduled_at = utcnow()
         await session.flush()
-        out = await _post_out(session, post)
+        out = await post_out(session, post)
     _wake(request)
     return out
 
@@ -379,4 +281,4 @@ async def verify_post(
         raise ApiError(502, f"could not read the profile: {exc}") from None
     async with session_factory() as session:
         post = await _get_post(session, post_id)
-        return VerifyOut(found=found, post=await _post_out(session, post))
+        return VerifyOut(found=found, post=await post_out(session, post))

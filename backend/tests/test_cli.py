@@ -1,3 +1,4 @@
+import secrets
 from collections.abc import Iterator
 
 import pytest
@@ -67,3 +68,24 @@ def test_invalid_campaign_is_explained(cli_env: None, capsys: pytest.CaptureFixt
 def test_pause_needs_an_account(cli_env: None, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["pause"]) == 1
     assert "set-token" in capsys.readouterr().out
+
+
+def test_mcp_token_needs_a_terminal(
+    cli_env: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    token = secrets.token_hex(32)
+    monkeypatch.setenv("MCP_TOKEN", token)
+    get_settings.cache_clear()
+    assert main(["mcp-token"]) == 1  # captured output is not a terminal
+    out = capsys.readouterr()
+    assert token not in out.out + out.err
+    assert "terminal" in out.err
+
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    assert main(["mcp-token"]) == 0
+    assert capsys.readouterr().out.strip() == token
+
+
+def test_mcp_token_when_off(cli_env: None, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["mcp-token"]) == 1
+    assert "MCP is off" in capsys.readouterr().out

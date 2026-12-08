@@ -18,6 +18,7 @@ Uma instalação atende uma conta profissional do Instagram (Criador ou Comercia
 - **Insights**: alcance, formatos, horários, público e o que fazer em seguida.
 - **Agenda**: calendário de posts (foto, carrossel e reel) com legenda, data e hora; arraste para mudar o dia. Reel com vídeo de até 300 MB, prévia tocando e escolha da capa. Precisa de endereço público, porque a Meta baixa as imagens e os vídeos do seu servidor.
 - **Concorrência** (opcional): coleta perfis públicos, classifica os posts em massa e escreve um relatório com ideias de conteúdo.
+- **MCP para assistentes de I.A.**: Claude, Cursor e outros clientes MCP leem insights, campanhas, entregas, conversas e agenda, criam e pausam campanhas e agendam posts por conversa. Nunca enviam mensagem.
 
 ## Instalar
 
@@ -55,9 +56,9 @@ O repositório foi feito para um agente instalar com você. No Claude Code, abra
 ## Como funciona
 
 ```
-                         ┌─ /webhook e páginas legais ─> api (FastAPI) ──> SQLite
-Meta ──HTTPS──> gateway ─┤                                 │
-Navegador ─────> (Caddy) └─ painel ─> web (Next.js) ───────┘──> API do Instagram
+                         ┌─ /webhook, páginas legais, /mcp ─> api (FastAPI) ──> SQLite
+Meta, I.A. ──> gateway ──┤                                      │
+Navegador ─────> (Caddy) └─ painel ─> web (Next.js) ────────────┘──> API do Instagram
 ```
 
 Um processo Python com fila em SQLite, sem Redis nem Postgres. Arquitetura em `docs/architecture.md`.
@@ -73,6 +74,7 @@ Um processo Python com fila em SQLite, sem Redis nem Postgres. Arquitetura em `d
 | `docs/data-model.md` | Tabelas e retenção |
 | `docs/api.md` | Endpoints |
 | `docs/security.md` | Ameaças, controles e cuidados com dados pessoais |
+| `docs/mcp.md` | Servidor MCP: ferramentas, como conectar Claude, Cursor e outros, segurança do token |
 | `AGENTS.md` | Comandos e regras para quem (ou o agente que) mexe no código |
 
 ## Aviso

@@ -4,6 +4,7 @@
 #   ./scripts/iw doctor       what is set up, what is missing, next step for each
 #   ./scripts/iw set-token    paste the Instagram token (no echo), stored encrypted
 #   ./scripts/iw subscribe    subscribe the account to the webhooks
+#   ./scripts/iw mcp-token    the token for AI clients (MCP); printed only to your terminal
 #   ./scripts/iw --help       every command
 set -euo pipefail
 cd "$(dirname "$0")/.."

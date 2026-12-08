@@ -3,7 +3,6 @@
 import asyncio
 import logging
 from datetime import datetime, timedelta
-from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import String, func, select
@@ -11,24 +10,14 @@ from sqlalchemy import String, func, select
 from app.api_models import (
     ActivityHour,
     Commenter,
-    Demographics,
-    InsightDayOut,
-    InsightPost,
     InsightsActivityOut,
-    InsightsAudience,
     InsightsOut,
-    InsightsProfile,
-    InsightsSyncOut,
     InsightsSyncStarted,
     KeywordCount,
 )
 from app.db import utcnow
 from app.errors import ApiError
 from app.insights import (
-    SNAPSHOT_AUDIENCE,
-    SNAPSHOT_PROFILE,
-    SNAPSHOT_STATUS,
-    media_kind,
     sync_insights,
 )
 from app.models import (
@@ -36,10 +25,8 @@ from app.models import (
     AccountStatus,
     Delivery,
     InsightComment,
-    InsightDay,
-    InsightMedia,
-    InsightSnapshot,
 )
+from app.queries import insights_view
 from app.routers.admin import MetaDep, _aware, require_admin
 from app.routers.public import SessionFactoryDep, SettingsDep
 
@@ -49,52 +36,6 @@ router = APIRouter(prefix="/api/v1/insights", dependencies=[Depends(require_admi
 
 TOP_COMMENTERS = 15
 TOP_KEYWORDS = 15
-
-
-def _numbers(values: dict[str, Any] | None) -> dict[str, float]:
-    return {
-        k: float(v)
-        for k, v in (values or {}).items()
-        if isinstance(v, int | float) and not isinstance(v, bool)
-    }
-
-
-def _sync_out(row: InsightSnapshot | None, running: bool, interval: int) -> InsightsSyncOut:
-    data: dict[str, Any] = row.data if row is not None and isinstance(row.data, dict) else {}
-    finished = data.get("finished_at")
-    return InsightsSyncOut(
-        finished_at=datetime.fromisoformat(finished) if isinstance(finished, str) else None,
-        running=running,
-        partial=bool(data.get("partial")),
-        missing_permission=bool(data.get("missing_permission")),
-        errors=[str(e) for e in data.get("errors") or []],
-        interval_seconds=interval,
-    )
-
-
-def _audience_out(row: InsightSnapshot | None) -> InsightsAudience | None:
-    if row is None or not isinstance(row.data, dict):
-        return None
-    data = row.data
-
-    def groups(key: str) -> Demographics | None:
-        value = data.get(key)
-        return Demographics.model_validate(value) if isinstance(value, dict) else None
-
-    def flat(key: str) -> dict[str, float] | None:
-        value = data.get(key)
-        return _numbers(value) if isinstance(value, dict) else None
-
-    return InsightsAudience(
-        fetched_at=row.fetched_at,
-        window_days=int(data.get("window_days") or 28),
-        followers=groups("followers"),
-        engaged=groups("engaged"),
-        reach_by_follow_type=flat("reach_by_follow_type"),
-        reach_by_product=flat("reach_by_product"),
-        interactions_by_product=flat("interactions_by_product"),
-        online_followers=flat("online_followers"),
-    )
 
 
 def _running(request: Request) -> bool:
@@ -107,53 +48,7 @@ async def insights(
     request: Request, settings: SettingsDep, session_factory: SessionFactoryDep
 ) -> InsightsOut:
     """Everything the insights page shows, from the last sync. Filters run in the page."""
-    async with session_factory() as session:
-        media = (
-            (await session.execute(select(InsightMedia).order_by(InsightMedia.posted_at.desc())))
-            .scalars()
-            .all()
-        )
-        days = (await session.execute(select(InsightDay).order_by(InsightDay.day))).scalars().all()
-        status = await session.get(InsightSnapshot, SNAPSHOT_STATUS)
-        profile = await session.get(InsightSnapshot, SNAPSHOT_PROFILE)
-        audience = await session.get(InsightSnapshot, SNAPSHOT_AUDIENCE)
-    return InsightsOut(
-        sync=_sync_out(status, _running(request), settings.insights_sync_interval_seconds),
-        utc_offset_minutes=settings.insights_utc_offset_minutes,
-        profile=(
-            InsightsProfile.model_validate(profile.data)
-            if profile is not None and isinstance(profile.data, dict)
-            else None
-        ),
-        posts=[
-            InsightPost(
-                id=m.media_id,
-                posted_at=m.posted_at,
-                media_type=m.media_type,
-                kind=media_kind(m.media_type, m.product_type),
-                caption=m.caption,
-                permalink=m.permalink,
-                thumbnail_url=m.thumbnail_url,
-                media_url=m.media_url,
-                like_count=m.like_count,
-                comments_count=m.comments_count,
-                metrics=_numbers(m.metrics),
-                terms={k: int(v) for k, v in _numbers(m.terms).items()},
-                insights_error=m.insights_error,
-            )
-            for m in media
-        ],
-        days=[
-            InsightDayOut(
-                day=d.day,
-                followers_count=d.followers_count,
-                complete=d.complete,
-                metrics=_numbers(d.metrics),
-            )
-            for d in days
-        ],
-        audience=_audience_out(audience),
-    )
+    return await insights_view(session_factory, settings, running=_running(request))
 
 
 @router.get("/activity")

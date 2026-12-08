@@ -4,13 +4,13 @@ Tudo roda em Docker, com um `docker-compose.yml` só, em qualquer máquina: um s
 
 ```
                          ┌─ /webhook, /privacy, /terms, /data-deletion, /health ─> api
-Meta ──HTTPS──> gateway ─┤
+Meta ──HTTPS──> gateway ─┼─ /mcp (assistentes de I.A., com MCP_TOKEN) ──────────> api
 Navegador ─────> (Caddy) └─ todo o resto ─> web (painel) ──rede interna──> api ──> SQLite (volume)
 ```
 
 - **api**: FastAPI e os loops (fila, Chat, insights...). Não publica porta.
 - **web**: o painel (Next.js). Fala com a API pela rede interna.
-- **gateway**: Caddy. É o único que publica porta. Faz HTTPS automático quando recebe um domínio, ou HTTP simples para um proxy ou túnel na frente. A API de admin (`/api/v1`) não passa por ele.
+- **gateway**: Caddy. É o único que publica porta. Faz HTTPS automático quando recebe um domínio, ou HTTP simples para um proxy ou túnel na frente. A API de admin (`/api/v1`) não passa por ele. Da API, ele abre só o webhook, as páginas legais, `/media/*` e `/mcp`.
 - **tunnel** / **named-tunnel** (opcionais): Cloudflare Tunnel, para quem não tem servidor nem domínio.
 
 ## Requisitos
@@ -29,7 +29,7 @@ cd insta-watcher
 
 O script pergunta o modo, o domínio (se houver), os segredos do app da Meta (ocultos), o email de contato e a senha do painel. Gera os outros segredos, escreve o `.env` (permissão 600), sobe tudo e imprime o que colar na Meta. Depois siga `docs/meta-setup.md`.
 
-Rodar de novo é seguro: segredos que já existem ficam. Para mudar de modo, rode com `--mode`. Para rever as URLs e valores da Meta: `./scripts/setup.sh --show`.
+Rodar de novo é seguro: segredos que já existem ficam. Para mudar de modo, rode com `--mode`. Para rever as URLs e valores da Meta (e a URL do MCP): `./scripts/setup.sh --show`.
 
 Sem perguntas (agentes, CI): `./scripts/setup.sh --mode domain --yes`, com as respostas no ambiente (`IW_DOMAIN`, `IW_LEGAL_EMAIL`, `IW_ADMIN_PASSWORD`, `META_APP_SECRET`, `INSTAGRAM_APP_SECRET`...). A lista completa está no topo do script.
 
@@ -151,6 +151,17 @@ docker compose logs -f api
 ```
 
 Tudo isso também existe no painel.
+
+### Assistente de I.A. (MCP)
+
+O setup gera um `MCP_TOKEN`, que liga o servidor MCP em `PUBLIC_URL/mcp`: Claude, Cursor e outros clientes leem os dados e gerenciam campanhas e a agenda, sem enviar mensagem. Como conectar cada cliente: `docs/mcp.md`.
+
+```sh
+./scripts/iw mcp-token                  # o token, para colar no cliente (só no seu terminal)
+./scripts/setup.sh --rotate-mcp-token   # troca o token e reinicia a API
+```
+
+Instalação anterior ao MCP: rode `./scripts/setup.sh` de novo (ele só cria o que falta) e `docker compose up -d`. Sem `MCP_TOKEN` no `.env`, `/mcp` responde 404. No modo `proxy`, o seu proxy já manda tudo para o gateway, então `/mcp` passa sem configuração extra.
 
 ## Atualizar
 

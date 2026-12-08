@@ -96,5 +96,6 @@ Ainda em aberto:
 | `docs/meta-setup.md` | Passo a passo do app na Meta: tokens, webhook, publicação |
 | `docs/deploy.md` | Modos de publicação (domínio, proxy, túnel, local, Vercel), operação, backup, atualização |
 | `docs/security.md` | Ameaças, controles e checklist antes de publicar |
+| `docs/mcp.md` | Servidor MCP para assistentes de I.A.: ferramentas, conexão, segurança |
 | `docs/roadmap.md` | Fases, critérios de aceite, ordem de trabalho |
 | `docs/lessons-from-openreply.md` | O que copiar, o que evitar |

@@ -1,6 +1,6 @@
 # Segurança
 
-O sistema guarda um token que manda mensagem em nome da sua conta, recebe eventos de um endpoint público e mostra dados de terceiros (comentários, usernames) em um painel. Os riscos grandes são vazamento do token, endpoint de admin exposto, envio duplicado ou em massa por bug, e tratamento descuidado de dados pessoais.
+O sistema guarda um token que manda mensagem em nome da sua conta, recebe eventos de um endpoint público e mostra dados de terceiros (comentários, usernames) em um painel e, se ligado, a um assistente de I.A. pelo MCP. Os riscos grandes são vazamento do token, endpoint de admin exposto, envio duplicado ou em massa por bug, e tratamento descuidado de dados pessoais.
 
 ## Prioridades
 
@@ -18,6 +18,7 @@ P0 antes do primeiro uso real. P1 antes de publicar o repositório.
 | 8 | Validação de entrada, links rastreados, CSV, XSS | P0 |
 | 9 | Cadeia de suprimentos e CI (segredos, dependências) | P1 |
 | 10 | Defaults seguros para quem hospedar o seu | P1 |
+| 11 | Servidor MCP: token próprio, escopo sem envio de mensagem | P0 |
 
 ## 1. Token e segredos
 
@@ -25,13 +26,13 @@ P0 antes do primeiro uso real. P1 antes de publicar o repositório.
 - Chamadas à Meta enviam o token em `Authorization: Bearer`. Se alguma chamada precisar de token na query (o refresh costuma usar), a mensagem de erro e o log removem a query string antes de gravar. O OpenReply faz isso e vale copiar.
 - Nenhum segredo com valor padrão. A aplicação recusa subir se `ENCRYPTION_KEY`, `API_ADMIN_TOKEN`, `WEBHOOK_VERIFY_TOKEN`, `CLICK_HASH_SALT` ou os segredos do app estiverem ausentes, curtos ou iguais ao exemplo.
 - `.env` no `.gitignore`. Varredura de segredo (gitleaks) em pre-commit e no CI.
-- Segredo que apareceu em lugar que pode ter log (chat, issue, screenshot, terminal compartilhado) é rotacionado: segredo do app no console da Meta, token regenerado, `API_ADMIN_TOKEN` e `SESSION_SECRET` trocados.
+- Segredo que apareceu em lugar que pode ter log (chat, issue, screenshot, terminal compartilhado) é rotacionado: segredo do app no console da Meta, token regenerado, `API_ADMIN_TOKEN` e `SESSION_SECRET` trocados, `MCP_TOKEN` com `./scripts/setup.sh --rotate-mcp-token`.
 - Perder a `ENCRYPTION_KEY` custa colar o token de novo. Guarde a chave no gerenciador de senhas.
 
 ### Manuseio no dia a dia
 
 - Segredo nunca é colado em chat (inclusive com assistentes de I.A.), issue, print ou terminal compartilhado. Se acontecer, rotacione.
-- Segredos gerados pela própria instância (`ENCRYPTION_KEY`, `API_ADMIN_TOKEN`, `WEBHOOK_VERIFY_TOKEN`, `CLICK_HASH_SALT`, `SESSION_SECRET`) são criados pelo `scripts/setup.sh` (`openssl rand -hex`) na própria máquina e ficam no `.env`. Guarde uma cópia no gerenciador de senhas.
+- Segredos gerados pela própria instância (`ENCRYPTION_KEY`, `API_ADMIN_TOKEN`, `WEBHOOK_VERIFY_TOKEN`, `CLICK_HASH_SALT`, `SESSION_SECRET`, `MCP_TOKEN`) são criados pelo `scripts/setup.sh` (`openssl rand -hex`) na própria máquina e ficam no `.env`. Guarde uma cópia no gerenciador de senhas.
 - O `.env` fica na raiz do repositório, com `chmod 600` (o script já aplica), e está no `.gitignore`. Num servidor compartilhado, só o usuário que roda o Docker deve ler essa pasta.
 - O token do Instagram entra pelo painel ou pela CLI com leitura sem eco (`getpass`). Nunca como argumento de linha de comando, porque fica no histórico do shell e na lista de processos.
 - Pelo botão "Conectar com o Instagram" (OAuth), o token nem passa pelo navegador: o Instagram devolve um código de uso único, e a API troca esse código por token usando o segredo do app, que só ela tem. O painel cria um `state` aleatório de 32 bytes num cookie `HttpOnly` (`__Host-` em produção, 10 minutos, uso único) e recusa a volta cujo `state` não bata, o que impede alguém de ligar a conta dele à sua instalação. As duas rotas exigem sessão do painel. O painel só redireciona para `https://www.instagram.com/oauth/authorize`, e a URL de retorno é fixa (`/api/instagram/callback`), com https fora de `localhost`.
@@ -134,6 +135,26 @@ Comentário, username e ID de pessoa são dados pessoais. Quem hospeda é o cont
 - Aplicação não inicia com configuração insegura e explica o motivo no log.
 - `SECURITY.md` com canal privado de reporte.
 - README deixa claro que cada instância usa o próprio app na Meta, e que as regras da Meta e do Instagram valem para quem usa.
+
+## 11. Servidor MCP
+
+`/mcp` deixa um assistente de I.A. ler os dados e gerenciar as automações (`docs/mcp.md`). É uma segunda porta de admin, então tem as mesmas exigências da primeira, mais algumas.
+
+| Ameaça | Controle |
+|---|---|
+| Alguém de fora chama `/mcp` | `MCP_TOKEN` obrigatório, 64 caracteres hex, com as regras de força dos outros segredos (a API não sobe com valor fraco ou de exemplo, e não há fallback no código). Comparação em tempo constante (`hmac.compare_digest`). Sem token ou errado: 401 de corpo vazio. Sem `MCP_TOKEN` no servidor, a rota não existe (404) |
+| O token vaza | Dá acesso total às automações, nunca ao token do Instagram nem aos outros segredos. Rotação com `./scripts/setup.sh --rotate-mcp-token`, que vale quando a API reinicia. O `--show` mostra só a URL; o token sai apenas em `./scripts/iw mcp-token`, que recusa imprimir fora de um terminal. Não vai para log (redação de `Bearer`) nem para o container do painel |
+| Token em texto puro trafegando | Só pelo gateway com HTTPS. HTTP puro apenas em `localhost` |
+| O assistente manda mensagem em nome da conta | Nenhuma ferramenta envia DM, private reply ou resposta a comentário: o módulo não usa o cliente da Meta nem o outbox do Chat, e um teste confere a lista fechada de ferramentas. Quem envia é a automação |
+| O assistente liga uma campanha ruim (palavra genérica em qualquer post) | Campanha criada pelo MCP nasce pausada. Validação idêntica à do painel (`app/campaigns.py`). Não há ferramenta de apagar campanha nem de mexer na pausa geral, que continua sendo o freio de emergência no painel |
+| Prompt injection por texto de terceiros (legenda, comentário, mensagem no direct) lido pelo assistente | O escopo acima limita o pior caso. As descrições das ferramentas marcam o que é dado pessoal. Confira ações de escrita antes de aprovar |
+| Dados pessoais saindo para o provedor do assistente | Entregas vão sem o texto do comentário. Conversas vão com texto, só sob pedido (`get_conversation`) e com limite de mensagens. Quem liga o MCP decide qual assistente usa; a política de privacidade da instalação deve mencioná-lo se for usado com dados de terceiros |
+| SSRF pela agenda | O MCP só agenda imagens já enviadas pelo painel (ids de `media_asset`). Nenhuma ferramenta baixa URL |
+| Corpo gigante ou conexão presa | 256 KB no SDK, 1 MB no gateway. Modo sem estado com respostas JSON: `GET /mcp` dá 405, nada fica aberto |
+| DNS rebinding | A checagem de `Host`/`Origin` do SDK fica desligada porque toda requisição precisa do token, que uma página maliciosa não tem |
+| Rastrear o que o assistente fez | Toda escrita gera evento operacional com origem `MCP`, só com ids e estados |
+
+Fica para depois: OAuth (para clientes que não aceitam cabeçalho fixo e para tokens com escopo e validade), rate limit por token e um token só de leitura.
 
 ## Checklist antes de publicar o repositório
 

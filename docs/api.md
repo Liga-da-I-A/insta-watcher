@@ -10,6 +10,7 @@ Base: o endereço público da instalação (`PUBLIC_URL`). As rotas públicas pa
 | `POST /webhook` | Recebe eventos. Valida `X-Hub-Signature-256` sobre o corpo bruto. 200 depois de gravar, 401 se a assinatura falhar, 400 se o JSON for inválido, 413 acima de `WEBHOOK_MAX_BODY_BYTES` |
 | `GET /health` | `{"status":"ok"}` ou 503. Não expõe versão, contagens nem detalhes |
 | `GET /media/{token}.jpg`, `.mp4`, `.mov` | Imagem ou vídeo de um post da Agenda, para a Meta baixar. Só responde enquanto o post está sendo publicado (janela de 1 h, renovada enquanto a Meta processa um vídeo), só pelo token aleatório do arquivo e com a extensão certa. Lido do disco em fluxo, aceita `Range`. Fora disso, 404 |
+| `POST /mcp` | Servidor MCP para assistentes de I.A. (`docs/mcp.md`). Exige `Authorization: Bearer <MCP_TOKEN>`: sem ele, 401 de corpo vazio. Sem `MCP_TOKEN` no servidor, 404. `GET` dá 405 (sem fluxo de eventos) |
 | `GET /privacy`, `GET /terms`, `GET /data-deletion` | Páginas exigidas pela Meta para o modo Live. HTML estático, sem script. Contato vem de `LEGAL_CONTACT_EMAIL`. Sem ele, 404 |
 
 As páginas de privacidade, termos e exclusão de dados são servidas pela API, porque a Meta exige as três para publicar o app e elas precisam funcionar mesmo com o painel fora do ar. São um modelo: adapte o texto à sua situação.
