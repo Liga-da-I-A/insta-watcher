@@ -25,17 +25,30 @@ _PLACEHOLDER_MARKERS = (
 _HEX_64 = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
+def _check_strength(value: SecretStr, min_len: int) -> SecretStr:
+    raw = value.get_secret_value()
+    if len(raw) < min_len:
+        raise ValueError(f"must be at least {min_len} characters")
+    lowered = raw.lower()
+    if any(marker in lowered for marker in _PLACEHOLDER_MARKERS):
+        raise ValueError("looks like a placeholder value")
+    if len(set(raw)) < 8:
+        raise ValueError("too little variety in characters")
+    return value
+
+
 def _strong(min_len: int) -> AfterValidator:
     def check(value: SecretStr) -> SecretStr:
-        raw = value.get_secret_value()
-        if len(raw) < min_len:
-            raise ValueError(f"must be at least {min_len} characters")
-        lowered = raw.lower()
-        if any(marker in lowered for marker in _PLACEHOLDER_MARKERS):
-            raise ValueError("looks like a placeholder value")
-        if len(set(raw)) < 8:
-            raise ValueError("too little variety in characters")
-        return value
+        return _check_strength(value, min_len)
+
+    return AfterValidator(check)
+
+
+def _optional_strong(min_len: int) -> AfterValidator:
+    """For a generated secret that turns a feature on: unset is fine, weak is not."""
+
+    def check(value: SecretStr | None) -> SecretStr | None:
+        return None if value is None else _check_strength(value, min_len)
 
     return AfterValidator(check)
 
@@ -76,6 +89,11 @@ ContactEmail = Annotated[
 
 
 ApiKey = Annotated[SecretStr | None, BeforeValidator(_empty_is_unset), AfterValidator(_api_key)]
+# Optional generated secret (openssl rand -hex 32). Unset turns its feature off; set, it must
+# be as strong as API_ADMIN_TOKEN.
+OptionalLongSecret = Annotated[
+    SecretStr | None, BeforeValidator(_empty_is_unset), _optional_strong(64)
+]
 # The Instagram app ID (not the Meta app ID): a public number, shown next to the Instagram app
 # secret. With it, the dashboard connects the account by Instagram Login instead of a pasted token.
 _AppIdDigits = Annotated[str, Field(pattern=r"^\d{5,25}$")]
@@ -169,6 +187,11 @@ class Settings(BaseSettings):
     # to print and check the URLs for the Meta app, and by scheduled posts: Meta downloads the
     # media from PUBLIC_URL/media/... Without it, posts cannot be published.
     public_url: Annotated[PublicUrl | None, BeforeValidator(_empty_is_unset)] = None
+
+    # MCP server at /mcp (app.mcp_server): a bearer token for AI clients (Claude, ChatGPT,
+    # Cursor...). Unset: /mcp answers 404. Whoever holds it can read the account's data and
+    # manage campaigns and scheduled posts, so it gets the same strength rules as the others.
+    mcp_token: OptionalLongSecret = None
 
     # Public contact on the privacy, terms and data-deletion pages Meta requires to go Live.
     # Unset: those pages answer 404.

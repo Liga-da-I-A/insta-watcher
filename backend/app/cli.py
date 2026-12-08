@@ -109,6 +109,23 @@ class Cli:
         print("sending PAUSED: nothing will be sent" if paused else "sending resumed")
         return 0
 
+    def mcp_token(self) -> int:
+        """Print MCP_TOKEN for the person to paste in their AI client. Only to a terminal:
+        piped or captured output (a script, an agent's tool call) would end up in a log."""
+        token = self.settings.mcp_token
+        if token is None:
+            print("MCP is off: MCP_TOKEN is not set. Run ./scripts/setup.sh to generate it.")
+            return 1
+        if not sys.stdout.isatty():
+            print(
+                "refusing to print the token to something that is not a terminal: "
+                "run ./scripts/iw mcp-token yourself",
+                file=sys.stderr,
+            )
+            return 1
+        print(token.get_secret_value())
+        return 0
+
     async def status(self) -> int:
         print(json.dumps(await collect_status(self.sf, self.settings), indent=2))
         return 0
@@ -280,6 +297,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("set-token", help="validate and store the Instagram token (prompted)")
     sub.add_parser("subscribe", help="subscribe the account to comments and messages webhooks")
     sub.add_parser("status", help="queue, rate limit, token and account state")
+    sub.add_parser("mcp-token", help="print MCP_TOKEN for an AI client (only to your own terminal)")
     sub.add_parser("pause", help="stop all sending (kill switch)")
     sub.add_parser("resume", help="resume sending")
     posts = sub.add_parser("posts", help="recent posts, to pick a post id")
@@ -347,6 +365,8 @@ async def run(args: argparse.Namespace) -> int:
                 return await cli.subscribe()
             case "status":
                 return await cli.status()
+            case "mcp-token":
+                return cli.mcp_token()
             case "pause" | "resume":
                 return await cli.set_paused(args.command == "pause")
             case "posts":

@@ -18,6 +18,7 @@ class OpsSource(StrEnum):
     WEBHOOK = "WEBHOOK"
     SYSTEM = "SYSTEM"
     PUBLISHER = "PUBLISHER"
+    MCP = "MCP"  # a change made by an AI client through /mcp (app.mcp_server)
 
 
 class OpsLevel(StrEnum):

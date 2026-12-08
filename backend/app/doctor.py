@@ -203,6 +203,7 @@ async def run_checks(
     optional = []
     optional.append("Apify " + ("on" if settings.apify_token else "off"))
     optional.append("OpenRouter " + ("on" if settings.openrouter_api_key else "off"))
+    optional.append("MCP " + ("on (/mcp)" if settings.mcp_token else "off"))
     checks.append(Check(Level.INFO, "optional modules", ", ".join(optional)))
     return checks
 

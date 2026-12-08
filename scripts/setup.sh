@@ -5,6 +5,7 @@
 #   ./scripts/setup.sh                 asks a few questions
 #   ./scripts/setup.sh --mode tunnel   picks the way it is published (see --help)
 #   ./scripts/setup.sh --show          prints the URLs and next steps again, changes nothing
+#   ./scripts/setup.sh --rotate-mcp-token  replaces MCP_TOKEN (AI clients) and restarts the API
 #
 # For coding agents and CI: --yes never prompts and reads the answers from the environment
 # (IW_MODE, IW_DOMAIN, IW_LEGAL_EMAIL, IW_ADMIN_PASSWORD, META_APP_SECRET,
@@ -23,10 +24,11 @@ MODE="${IW_MODE:-}"
 ASSUME_YES=0
 START=1
 SHOW_ONLY=0
+ROTATE_MCP=0
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/setup.sh [--mode MODE] [--yes] [--no-start] [--show]
+Usage: ./scripts/setup.sh [--mode MODE] [--yes] [--no-start] [--show] [--rotate-mcp-token]
 
 MODE is how the instance is reached from the internet:
   domain    a server with a domain pointing to it: automatic HTTPS on ports 80 and 443
@@ -40,6 +42,7 @@ MODE is how the instance is reached from the internet:
   --yes       never prompt; answers come from the environment (see the header of this file)
   --no-start  write .env only
   --show      print the URLs and next steps for the current .env
+  --rotate-mcp-token  new MCP_TOKEN (every AI client must get the new one); restarts the API
 EOF
 }
 
@@ -50,6 +53,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) ASSUME_YES=1; shift ;;
     --no-start) START=0; shift ;;
     --show) SHOW_ONLY=1; shift ;;
+    --rotate-mcp-token) ROTATE_MCP=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -96,7 +100,8 @@ quote() {
 ORDER="COMPOSE_PROFILES SITE_ADDRESS HTTP_BIND HTTPS_BIND PUBLIC_URL ADMIN_API_HANDLER
 CLOUDFLARE_TUNNEL_TOKEN META_APP_SECRET INSTAGRAM_APP_ID INSTAGRAM_APP_SECRET WEBHOOK_VERIFY_TOKEN
 META_GRAPH_API_VERSION LEGAL_CONTACT_EMAIL ENCRYPTION_KEY API_ADMIN_TOKEN CLICK_HASH_SALT
-SESSION_SECRET ADMIN_PASSWORD_HASH APIFY_TOKEN OPENROUTER_API_KEY INSIGHTS_UTC_OFFSET_MINUTES"
+SESSION_SECRET MCP_TOKEN ADMIN_PASSWORD_HASH APIFY_TOKEN OPENROUTER_API_KEY
+INSIGHTS_UTC_OFFSET_MINUTES"
 
 write_env() {
   local tmp key value
@@ -204,6 +209,15 @@ Para ligar a sua conta, gere o token no app da Meta e depois:
 (Com o INSTAGRAM_APP_ID no .env, o painel ganha o botão "Conectar com o Instagram".)
 EOF
   fi
+  if [ -n "$(env_get MCP_TOKEN)" ]; then
+    cat <<EOF
+
+Para usar com um assistente de I.A. (Claude, ChatGPT, Cursor; docs/mcp.md):
+  URL do MCP:  $public/mcp
+  Token:       rode ./scripts/iw mcp-token no seu terminal e cole no cliente.
+               Ele dá acesso de leitura e de gestão das automações: não cole em chat.
+EOF
+  fi
   if [[ "$public" == *trycloudflare.com ]]; then
     say ""
     say "Atenção: o endereço do túnel rápido muda quando o container do túnel reinicia."
@@ -217,6 +231,21 @@ load_env
 if [ "$SHOW_ONLY" = 1 ]; then
   [ -f "$ENV_FILE" ] || die "no .env yet: run ./scripts/setup.sh first"
   show_summary
+  exit 0
+fi
+
+if [ "$ROTATE_MCP" = 1 ]; then
+  [ -f "$ENV_FILE" ] || die "no .env yet: run ./scripts/setup.sh first"
+  env_set MCP_TOKEN "$(random_hex 32)"
+  write_env
+  say "MCP_TOKEN trocado no .env. O antigo para de valer quando a API reiniciar."
+  if [ "$START" = 1 ] && docker compose ps --status running --services 2>/dev/null | grep -qx api; then
+    docker compose up -d api
+    say "API reiniciada."
+  else
+    say "Reinicie a API para valer: docker compose up -d api"
+  fi
+  say "Pegue o novo com ./scripts/iw mcp-token e atualize cada cliente de I.A."
   exit 0
 fi
 
@@ -357,7 +386,8 @@ env_set LEGAL_CONTACT_EMAIL "$email"
 
 # ---- generated secrets (never rotated here) ----------------------------------------------
 
-for pair in ENCRYPTION_KEY:32 API_ADMIN_TOKEN:32 CLICK_HASH_SALT:32 SESSION_SECRET:32; do
+for pair in ENCRYPTION_KEY:32 API_ADMIN_TOKEN:32 CLICK_HASH_SALT:32 SESSION_SECRET:32 \
+  MCP_TOKEN:32; do
   key="${pair%%:*}"
   [ -n "$(env_get "$key")" ] || env_set "$key" "$(random_hex "${pair##*:}")"
 done

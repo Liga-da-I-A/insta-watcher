@@ -1,7 +1,8 @@
 # The gateway: one address for everything.
 #
-# Meta calls /webhook and reads the legal pages; everything else is the dashboard. The admin
-# API (/api/v1) is only for the dashboard, which reaches it on the private network, so it is
+# Meta calls /webhook and reads the legal pages; AI clients call /mcp (it answers 404 unless
+# MCP_TOKEN is set, and 401 without it); everything else is the dashboard. The admin API
+# (/api/v1) is only for the dashboard, which reaches it on the private network, so it is
 # closed here. With the dashboard on Vercel, ADMIN_API_HANDLER="reverse_proxy api:8000"
 # opens it (it still requires API_ADMIN_TOKEN).
 #
@@ -15,8 +16,8 @@
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
 
-	# Meta webhooks are small. The only upload is a scheduled post's image (JPEG, 8 MB at
-	# most), through the dashboard.
+	# Meta webhooks and MCP tool calls are small. The only upload is a scheduled post's image
+	# (JPEG, 8 MB at most), through the dashboard.
 	@upload path /api/bff/api/v1/schedule/media
 	request_body @upload {
 		max_size 9MB
@@ -30,6 +31,14 @@
 	@public path /webhook /health /privacy /terms /data-deletion /media/*
 	handle @public {
 		reverse_proxy api:8000
+	}
+
+	# MCP server for AI clients (docs/mcp.md). Exactly /mcp: nothing else of the API opens here.
+	# Answers are plain JSON (stateless mode); flush_interval -1 keeps any event stream unbuffered.
+	handle /mcp {
+		reverse_proxy api:8000 {
+			flush_interval -1
+		}
 	}
 
 	handle /api/v1/* {

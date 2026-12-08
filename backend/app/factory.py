@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 
 import httpx
 from fastapi import FastAPI
@@ -20,6 +20,7 @@ from app.logging_setup import install_redaction
 from app.loops import LoopGroup, run_periodic
 from app.maintenance import run_maintenance
 from app.matching import KeywordMatcher
+from app.mcp_server import mount_mcp
 from app.meta.client import MetaClient
 from app.openrouter import OpenRouterClient
 from app.publisher import Publisher
@@ -180,8 +181,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "maintenance", settings.maintenance_interval_seconds, maintenance_step
                 ),
             )
+        # The MCP session manager (only with MCP_TOKEN) lives as long as the app.
+        mcp_running: AbstractAsyncContextManager[None] = (
+            mcp.running() if mcp is not None else nullcontext()
+        )
         try:
-            yield
+            async with mcp_running:
+                yield
         finally:
             await loops.stop()
             for name in ("insights_task", "competitors_task", "report_task"):
@@ -209,4 +215,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(competitors.router)
     app.include_router(chat.router)
     app.include_router(posts.router)
+    # /mcp for AI clients, only when MCP_TOKEN is set (app/mcp_server.py, docs/mcp.md).
+    mcp = mount_mcp(app, settings.mcp_token)
     return app

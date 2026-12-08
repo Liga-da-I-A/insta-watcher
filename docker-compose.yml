@@ -59,6 +59,8 @@ services:
     env_file: [.env]
     environment:
       API_BASE_URL: http://api:8000
+      # Only the API checks the MCP token; the dashboard has no use for it.
+      MCP_TOKEN: ""
     tmpfs:
       - /tmp:size=16m,mode=1777
       - /app/.next/cache:size=64m,uid=10001
