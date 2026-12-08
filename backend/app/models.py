@@ -575,6 +575,8 @@ class ChatOutbox(Base):
 class PostKind(StrEnum):
     IMAGE = "IMAGE"
     CAROUSEL = "CAROUSEL"
+    # A single video, published with media_type=REELS. Stories would follow the same path.
+    REELS = "REELS"
 
 
 class PostStatus(StrEnum):
@@ -604,6 +606,11 @@ class ScheduledPost(Base):
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime())
     # Containers are harmless to create again; only media_publish makes the post appear.
     container_id: Mapped[str | None] = mapped_column(String(64))
+    # When the container was created: a video is processed for minutes, and the wait is capped.
+    container_created_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Reels only: also show it in the feed grid, and the frame used as the cover (ms).
+    share_to_feed: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    thumb_offset_ms: Mapped[int | None] = mapped_column(Integer)
     publish_started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     ig_media_id: Mapped[str | None] = mapped_column(String(64))
     permalink: Mapped[str | None] = mapped_column(String(2048))
@@ -631,5 +638,6 @@ class MediaAsset(Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     width: Mapped[int] = mapped_column(Integer)
     height: Mapped[int] = mapped_column(Integer)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)  # videos only
     public_until: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

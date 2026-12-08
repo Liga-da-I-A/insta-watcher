@@ -667,27 +667,37 @@ class AiTestOut(BaseModel):
 
 class MediaOut(BaseModel):
     id: int
-    width: int
+    kind: Literal["IMAGE", "VIDEO"] = "IMAGE"
+    width: int = Field(description="as shown (a rotated phone video is already turned)")
     height: int
     size_bytes: int
+    duration_ms: int | None = Field(default=None, description="videos only")
 
 
 class PostIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["IMAGE", "CAROUSEL"]
+    kind: Literal["IMAGE", "CAROUSEL", "REELS"]
     caption: str = Field(default="", max_length=2200)
     scheduled_at: datetime
     media_ids: list[int] = Field(min_length=1, max_length=10)
+    # Reels only. share_to_feed: also in the feed grid, not just the Reels tab.
+    share_to_feed: bool = True
+    thumb_offset_ms: int | None = Field(
+        default=None, ge=0, description="frame used as the cover, in ms from the start"
+    )
 
 
 class PostPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["IMAGE", "CAROUSEL"] | None = None
+    kind: Literal["IMAGE", "CAROUSEL", "REELS"] | None = None
     caption: str | None = Field(default=None, max_length=2200)
     scheduled_at: datetime | None = None
     media_ids: list[int] | None = Field(default=None, min_length=1, max_length=10)
+    share_to_feed: bool | None = None
+    # Sent as null: back to the first frame. Left out: unchanged.
+    thumb_offset_ms: int | None = Field(default=None, ge=0)
 
 
 class PublishNowIn(BaseModel):
@@ -709,6 +719,8 @@ class ScheduledPostOut(BaseModel):
     published_at: datetime | None
     media: list[MediaOut]
     editable: bool
+    share_to_feed: bool
+    thumb_offset_ms: int | None
 
 
 class PublishedOut(BaseModel):

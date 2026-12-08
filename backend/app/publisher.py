@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.db import utcnow
-from app.media import delete_media, public_media_url
+from app.media import delete_media, is_video, prune_partials, public_media_url
 from app.meta.client import MetaClient
 from app.meta.errors import (
     AmbiguousFailure,
@@ -33,6 +33,7 @@ from app.meta.limits import (
     CAPTION_MAX_HASHTAGS,
     CAPTION_MAX_MENTIONS,
     CAROUSEL_MAX_ITEMS,
+    CONTAINER_STATUS_INTERVAL,
 )
 from app.models import AccountStatus, MediaAsset, PostKind, PostStatus, ScheduledPost
 from app.ops import OpsLevel, OpsSource, record
@@ -51,6 +52,9 @@ QUOTA_RETRY_DELAY = timedelta(hours=1)
 STATUS_POLLS = 5
 STATUS_POLL_SECONDS = 2.0
 CONTAINER_WAIT = timedelta(seconds=30)
+# A video takes minutes. Its status is read once per pass, a pass every CONTAINER_STATUS_INTERVAL
+# (the loop is free in between), and a container still not ready after this fails the post.
+PROCESSING_MAX = timedelta(minutes=30)
 # Orphan uploads (never attached to a post) and media of published posts are removed.
 ORPHAN_MEDIA_AGE = timedelta(hours=24)
 PUBLISHED_MEDIA_AGE = timedelta(days=7)
@@ -80,6 +84,23 @@ def check_media_count(kind: PostKind, count: int) -> None:
         raise PostError("an image post takes exactly 1 image")
     if kind == PostKind.CAROUSEL and not 2 <= count <= CAROUSEL_MAX_ITEMS:
         raise PostError(f"a carousel takes 2 to {CAROUSEL_MAX_ITEMS} items")
+    if kind == PostKind.REELS and count != 1:
+        raise PostError("a reel takes exactly 1 video")
+
+
+def check_media(kind: PostKind, assets: list[MediaAsset], thumb_offset_ms: int | None) -> None:
+    """Count, type and cover of the media attached to a post. Video in a carousel is not
+    supported yet, and a reel is one video."""
+    check_media_count(kind, len(assets))
+    videos = [a for a in assets if is_video(a.content_type)]
+    if kind == PostKind.REELS:
+        if len(videos) != 1:
+            raise PostError("a reel takes exactly 1 video")
+        duration = videos[0].duration_ms
+        if thumb_offset_ms is not None and duration is not None and thumb_offset_ms > duration:
+            raise PostError("the cover frame is after the end of the video")
+    elif videos:
+        raise PostError("photos and carousels take images only")
 
 
 async def attach_media(session: AsyncSession, post: ScheduledPost, media_ids: list[int]) -> None:
@@ -115,8 +136,24 @@ def reset_for_publishing(post: ScheduledPost) -> None:
     post.attempts = 0
     post.locked_until = None
     post.container_id = None
+    post.container_created_at = None
     post.publish_started_at = None
     post.error = None
+
+
+def reel_fields(
+    video_url: str, caption: str, share_to_feed: bool, thumb_offset_ms: int | None
+) -> dict[str, str]:
+    """The container of a reel. cover_url (a separate image) is not offered yet."""
+    fields = {
+        "media_type": "REELS",
+        "video_url": video_url,
+        "caption": caption,
+        "share_to_feed": "true" if share_to_feed else "false",
+    }
+    if thumb_offset_ms is not None:
+        fields["thumb_offset"] = str(thumb_offset_ms)
+    return fields
 
 
 # ---- the loop ----------------------------------------------------------------------------
@@ -228,12 +265,15 @@ class Publisher:
         *,
         retry_in: timedelta | None = None,
         level: OpsLevel = OpsLevel.ERROR,
+        uncount: bool = False,
     ) -> None:
         now = utcnow()
         async with self._sf() as session, session.begin():
             post = await session.get(ScheduledPost, post_id)
             if post is None:
                 return
+            if uncount:  # the pass only read a status: it was not a try
+                post.attempts = max(1, post.attempts - 1)
             post.status = status
             post.error = error
             post.locked_until = now + retry_in if retry_in else None
@@ -263,10 +303,21 @@ class Publisher:
             kind = PostKind(post.kind)
             caption = post.caption
             container_id = post.container_id
+            share_to_feed = post.share_to_feed
+            thumb_offset_ms = post.thumb_offset_ms
+            if container_id is not None and post.container_created_at is None:
+                post.container_created_at = now
+            container_created_at = post.container_created_at
             assets = await post_media(session, post_id)
+            # Opened (or kept open) on every pass: a video waits for Meta for minutes.
             for asset in assets:
                 asset.public_until = now + PUBLIC_WINDOW
-            tokens = [a.public_token for a in assets]
+            files = [(a.public_token, a.content_type) for a in assets]
+            try:
+                check_media(kind, assets, thumb_offset_ms)
+                media_problem = None
+            except PostError as exc:
+                media_problem = str(exc)
             try:
                 loaded = await load_token(session, settings)
             except TokenDecryptError:
@@ -275,12 +326,10 @@ class Publisher:
             await self._finish(post_id, PostStatus.FAILED, "no active Instagram account")
             return
         token = loaded[1]
-        try:
-            check_media_count(kind, len(tokens))
-        except PostError as exc:
-            await self._finish(post_id, PostStatus.FAILED, str(exc))
+        if media_problem is not None:
+            await self._finish(post_id, PostStatus.FAILED, media_problem)
             return
-        urls = [public_media_url(settings, t) for t in tokens]
+        urls = [public_media_url(settings, t, content_type) for t, content_type in files]
         if any(u is None for u in urls):
             await self._finish(
                 post_id, PostStatus.FAILED, "PUBLIC_URL is not set: Meta cannot fetch the media"
@@ -302,9 +351,12 @@ class Publisher:
                 )
                 return
             # 2. The container (children first for a carousel).
+            new_container = container_id is None
             if container_id is None:
                 if kind == PostKind.IMAGE:
                     fields = {"image_url": str(urls[0]), "caption": caption}
+                elif kind == PostKind.REELS:
+                    fields = reel_fields(str(urls[0]), caption, share_to_feed, thumb_offset_ms)
                 else:
                     children = [
                         await meta.create_container(
@@ -318,17 +370,21 @@ class Publisher:
                         "caption": caption,
                     }
                 container_id = await meta.create_container(token, fields)
+                container_created_at = utcnow()
                 async with self._sf() as session, session.begin():
                     post = await session.get(ScheduledPost, post_id)
                     assert post is not None  # noqa: S101
                     post.container_id = container_id
-            # 3. Wait until Meta has downloaded and processed the media.
+                    post.container_created_at = container_created_at
+            # 3. Wait until Meta has downloaded and processed the media. Images: a few quick
+            # polls in this pass. Video: one read per pass, the loop moves on in between.
             status_code, status_text = "", ""
-            for poll in range(STATUS_POLLS):
+            polls = 1 if kind == PostKind.REELS else STATUS_POLLS
+            for poll in range(polls):
                 status_code, status_text = await meta.container_status(token, container_id)
                 if status_code != "IN_PROGRESS":
                     break
-                if poll < STATUS_POLLS - 1:
+                if poll < polls - 1:
                     await asyncio.sleep(STATUS_POLL_SECONDS)
         except ConfirmedRejection as exc:
             await self._rejected(post_id, attempts, exc)
@@ -339,18 +395,26 @@ class Publisher:
             return
 
         if status_code == "IN_PROGRESS":
+            assert container_created_at is not None  # noqa: S101 (set with the container)
+            if utcnow() - container_created_at > PROCESSING_MAX:
+                await self._drop_container(post_id)
+                minutes = int(PROCESSING_MAX.total_seconds() // 60)
+                await self._finish(
+                    post_id,
+                    PostStatus.FAILED,
+                    f"Meta did not finish processing the media in {minutes} minutes",
+                )
+                return
             await self._finish(
                 post_id,
                 PostStatus.SCHEDULED,
                 "Meta is still processing the media",
-                retry_in=CONTAINER_WAIT,
+                retry_in=CONTAINER_STATUS_INTERVAL if kind == PostKind.REELS else CONTAINER_WAIT,
+                uncount=not new_container,
             )
             return
         if status_code in {"ERROR", "EXPIRED"}:
-            async with self._sf() as session, session.begin():
-                post = await session.get(ScheduledPost, post_id)
-                assert post is not None  # noqa: S101
-                post.container_id = None
+            await self._drop_container(post_id)
             await self._finish(
                 post_id,
                 PostStatus.FAILED,
@@ -410,6 +474,14 @@ class Publisher:
         await self._finish(post_id, PostStatus.PUBLISHED, None)
         async with self._sf() as session, session.begin():
             record(session, OpsSource.PUBLISHER, OpsLevel.INFO, f"post {post_id} published")
+
+    async def _drop_container(self, post_id: int) -> None:
+        """The container is dead (refused, expired, too slow): a new try starts from scratch."""
+        async with self._sf() as session, session.begin():
+            post = await session.get(ScheduledPost, post_id)
+            assert post is not None  # noqa: S101
+            post.container_id = None
+            post.container_created_at = None
 
     async def _rejected(self, post_id: int, attempts: int, exc: ConfirmedRejection) -> None:
         if exc.kind == RejectionKind.TOKEN_INVALID:
@@ -488,7 +560,9 @@ async def prune_media(sf: SessionFactory, settings: Settings) -> int:
             )
         )
         for asset in [*orphans, *published]:
-            delete_media(settings, asset.public_token)
+            delete_media(settings, asset.public_token, asset.content_type)
             await session.delete(asset)
             removed += 1
+    # Uploads cut off by a crash or a dropped connection, never registered.
+    removed += prune_partials(settings, ORPHAN_MEDIA_AGE.total_seconds())
     return removed

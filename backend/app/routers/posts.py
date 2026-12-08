@@ -2,10 +2,12 @@
 the publisher loop's job (app.publisher)."""
 
 import asyncio
+import os
 from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import FileResponse
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,15 +23,30 @@ from app.api_models import (
 )
 from app.db import utcnow
 from app.errors import ApiError
-from app.media import JPEG, MediaError, check_jpeg, media_path, new_token, write_media
+from app.media import (
+    JPEG,
+    MediaError,
+    MediaTooLarge,
+    VideoInfo,
+    check_jpeg,
+    check_video,
+    is_video,
+    media_path,
+    new_token,
+    part_path,
+    probe_video,
+    store_stream,
+    write_media,
+)
 from app.meta.errors import MetaError
-from app.meta.limits import IMAGE_MAX_BYTES
+from app.meta.limits import IMAGE_MAX_BYTES, REEL_MAX_BYTES
 from app.models import InsightMedia, MediaAsset, PostKind, PostStatus, ScheduledPost
 from app.publisher import (
     EDITABLE,
     PostError,
     attach_media,
     check_caption,
+    check_media,
     check_media_count,
     post_media,
     reset_for_publishing,
@@ -40,6 +57,9 @@ from app.routers.public import BodyTooLarge, SessionFactoryDep, SettingsDep, _re
 
 router = APIRouter(prefix="/api/v1/schedule", dependencies=[Depends(require_admin)])
 
+# The video upload is the raw file as the body. The type is read from the file itself (ftyp),
+# so a generic Content-Type is fine too.
+VIDEO_CONTENT_TYPES = frozenset({"video/mp4", "video/quicktime", "application/octet-stream"})
 # A post may be scheduled a little in the past (the form was open a while): it goes out now.
 PAST_TOLERANCE = timedelta(minutes=5)
 MAX_RANGE = timedelta(days=62)
@@ -64,6 +84,17 @@ def _future(value: datetime) -> datetime:
     return value
 
 
+def _media_out(asset: MediaAsset) -> MediaOut:
+    return MediaOut(
+        id=asset.id,
+        kind="VIDEO" if is_video(asset.content_type) else "IMAGE",
+        width=asset.width,
+        height=asset.height,
+        size_bytes=asset.size_bytes,
+        duration_ms=asset.duration_ms,
+    )
+
+
 async def _post_out(session: AsyncSession, post: ScheduledPost) -> ScheduledPostOut:
     media = await post_media(session, post.id)
     return ScheduledPostOut(
@@ -76,11 +107,10 @@ async def _post_out(session: AsyncSession, post: ScheduledPost) -> ScheduledPost
         attempts=post.attempts,
         permalink=post.permalink,
         published_at=post.published_at,
-        media=[
-            MediaOut(id=m.id, width=m.width, height=m.height, size_bytes=m.size_bytes)
-            for m in media
-        ],
+        media=[_media_out(m) for m in media],
         editable=post.status in EDITABLE,
+        share_to_feed=post.share_to_feed,
+        thumb_offset_ms=post.thumb_offset_ms,
     )
 
 
@@ -121,25 +151,65 @@ async def upload_media(
         )
         session.add(asset)
         await session.flush()
-        return MediaOut(
-            id=asset.id, width=asset.width, height=asset.height, size_bytes=asset.size_bytes
+        return _media_out(asset)
+
+
+@router.post("/videos", status_code=201)
+async def upload_video(
+    request: Request, settings: SettingsDep, session_factory: SessionFactoryDep
+) -> MediaOut:
+    """The raw MP4 or MOV file as the body, for a reel. Streamed to the data volume while it
+    arrives (never held in memory or spooled to /tmp) and refused as soon as it passes 300 MB
+    or its first bytes are not an MP4/MOV container. Then the box headers are read for the
+    duration and the frame size; nothing is decoded."""
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    if content_type not in VIDEO_CONTENT_TYPES:
+        raise ApiError(415, "send the video as video/mp4 or video/quicktime")
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > REEL_MAX_BYTES:
+        raise ApiError(413, "video larger than 300 MB")
+    token = new_token()
+    part = part_path(settings, token)
+    try:
+        size, _ = await store_stream(request.stream(), part, REEL_MAX_BYTES)
+        info: VideoInfo = await asyncio.to_thread(probe_video, part)
+        check_video(info)
+    except MediaTooLarge:
+        raise ApiError(413, "video larger than 300 MB") from None
+    except MediaError as exc:
+        await asyncio.to_thread(part.unlink, missing_ok=True)
+        raise ApiError(422, str(exc)) from None
+    await asyncio.to_thread(os.replace, part, media_path(settings, token, info.content_type))
+    async with session_factory() as session, session.begin():
+        asset = MediaAsset(
+            public_token=token,
+            content_type=info.content_type,
+            size_bytes=size,
+            width=info.width,
+            height=info.height,
+            duration_ms=info.duration_ms,
         )
+        session.add(asset)
+        await session.flush()
+        return _media_out(asset)
 
 
 @router.get("/media/{media_id}/file", response_class=Response)
 async def media_file(
     media_id: int, settings: SettingsDep, session_factory: SessionFactoryDep
 ) -> Response:
+    """The file for the dashboard. Streamed from disk, with Range support so a video can be
+    sought without downloading all of it."""
     async with session_factory() as session:
         asset = await session.get(MediaAsset, media_id)
     if asset is None:
         raise ApiError(404, "media not found")
-    path = media_path(settings, asset.public_token)
-    try:
-        data = await asyncio.to_thread(path.read_bytes)
-    except FileNotFoundError:
-        raise ApiError(404, "media file is gone") from None
-    return Response(data, media_type=JPEG, headers={"Cache-Control": "private, max-age=3600"})
+    path = media_path(settings, asset.public_token, asset.content_type)
+    if not await asyncio.to_thread(path.is_file):
+        raise ApiError(404, "media file is gone")
+    return FileResponse(
+        path, media_type=asset.content_type, headers={"Cache-Control": "private, max-age=3600"}
+    )
 
 
 # ---- calendar ----------------------------------------------------------------------------
@@ -204,11 +274,18 @@ async def create_post(
         raise ApiError(422, str(exc)) from None
     scheduled_at = _future(body.scheduled_at)
     async with session_factory() as session, session.begin():
-        post = ScheduledPost(kind=kind, caption=caption, scheduled_at=scheduled_at)
+        post = ScheduledPost(
+            kind=kind,
+            caption=caption,
+            scheduled_at=scheduled_at,
+            share_to_feed=body.share_to_feed,
+            thumb_offset_ms=body.thumb_offset_ms if kind == PostKind.REELS else None,
+        )
         session.add(post)
         await session.flush()
         try:
             await attach_media(session, post, body.media_ids)
+            check_media(kind, await post_media(session, post.id), post.thumb_offset_ms)
         except PostError as exc:
             raise ApiError(422, str(exc)) from None
         await session.flush()
@@ -226,14 +303,20 @@ async def update_post(
         if post.status not in EDITABLE:
             raise ApiError(409, f"a {post.status.lower()} post cannot be edited")
         kind = PostKind(body.kind) if body.kind else PostKind(post.kind)
+        if body.share_to_feed is not None:
+            post.share_to_feed = body.share_to_feed
+        if "thumb_offset_ms" in body.model_fields_set:
+            post.thumb_offset_ms = body.thumb_offset_ms
+        if kind != PostKind.REELS:
+            post.thumb_offset_ms = None
         try:
             if body.caption is not None:
                 post.caption = check_caption(body.caption)
             if body.media_ids is not None:
                 check_media_count(kind, len(body.media_ids))
                 await attach_media(session, post, body.media_ids)
-            else:
-                check_media_count(kind, len(await post_media(session, post.id)))
+                await session.flush()
+            check_media(kind, await post_media(session, post.id), post.thumb_offset_ms)
         except PostError as exc:
             raise ApiError(422, str(exc)) from None
         post.kind = kind
