@@ -2,7 +2,6 @@
 the chat worker's job (app.chat_worker)."""
 
 import asyncio
-from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -14,15 +13,10 @@ from app.api_models import (
     AiTestIn,
     AiTestOut,
     ChatConfigOut,
-    ChatMessageOut,
-    ChatSummary,
-    ChatUsage,
     ContactDetail,
-    ContactOut,
     ContactPatch,
     ContactsPage,
     FlowOut,
-    OutboxOut,
     ReplyIn,
 )
 from app.chat import enqueue_outbox, start_human_mode
@@ -52,106 +46,17 @@ from app.models import (
     OutboxStatus,
 )
 from app.openrouter import OpenRouterClient, OpenRouterError
+from app.queries import chat_usage, contact_detail, contacts_page, find_contact
 from app.routers.admin import require_admin
 from app.routers.public import SessionFactoryDep, SettingsDep
 
 router = APIRouter(prefix="/api/v1/chat", dependencies=[Depends(require_admin)])
-
-PREVIEW_CHARS = 120
-MESSAGES_SHOWN = 200
 
 
 def _wake(request: Request) -> None:
     event: asyncio.Event | None = getattr(request.app.state, "chat_wake", None)
     if event is not None:
         event.set()
-
-
-def _contact_out(c: Contact, last: ChatMessage | None) -> ContactOut:
-    now = utcnow()
-    closes = (
-        c.last_inbound_at + MESSAGING_WINDOW
-        if c.last_inbound_at and c.last_inbound_at + MESSAGING_WINDOW > now
-        else None
-    )
-    return ContactOut(
-        id=c.id,
-        username=c.username,
-        tags=list(c.tags or []),
-        first_seen_at=c.first_seen_at,
-        last_inbound_at=c.last_inbound_at,
-        last_outbound_at=c.last_outbound_at,
-        window_closes_at=closes,
-        human_until=c.human_until if c.human_until and c.human_until > now else None,
-        human_reason=c.human_reason if c.human_until and c.human_until > now else None,
-        messages_in=c.messages_in,
-        messages_out=c.messages_out,
-        last_text=(last.text[:PREVIEW_CHARS] if last and last.text else None),
-        last_source=last.source if last else None,
-    )
-
-
-def _outbox_out(row: ChatOutbox) -> OutboxOut:
-    text = row.payload.get("text") if isinstance(row.payload, dict) else None
-    preview = str(text)[:PREVIEW_CHARS] if text else None
-    if preview is None and row.kind == OutboxKind.STEP:
-        preview = f"passo {row.payload.get('step_id')}"
-    return OutboxOut(
-        id=row.id,
-        kind=row.kind,
-        status=row.status,
-        run_at=row.run_at,
-        preview=preview,
-        error=row.error,
-        created_at=row.created_at,
-    )
-
-
-async def _summary(session: AsyncSession) -> ChatSummary:
-    now = utcnow()
-    day = now - timedelta(days=1)
-
-    async def count(query: object) -> int:
-        return int(await session.scalar(query) or 0)  # type: ignore[call-overload]
-
-    usage = await _usage(session)
-    return ChatSummary(
-        contacts=await count(select(func.count()).select_from(Contact)),
-        open_windows=await count(
-            select(func.count()).select_from(Contact).where(Contact.last_inbound_at > day)
-        ),
-        in_human_mode=await count(
-            select(func.count()).select_from(Contact).where(Contact.human_until > now)
-        ),
-        ai_replies_24h=usage.ai_replies_24h,
-        ai_cost_24h_usd=usage.ai_cost_24h_usd,
-        scheduled=await count(
-            select(func.count())
-            .select_from(ChatOutbox)
-            .where(ChatOutbox.status == OutboxStatus.PENDING)
-        ),
-        failed_24h=await count(
-            select(func.count())
-            .select_from(ChatOutbox)
-            .where(
-                ChatOutbox.status.in_((OutboxStatus.FAILED, OutboxStatus.UNCONFIRMED)),
-                ChatOutbox.updated_at >= day,
-            )
-        ),
-    )
-
-
-async def _last_messages(session: AsyncSession, ids: list[int]) -> dict[int, ChatMessage]:
-    if not ids:
-        return {}
-    newest = (
-        select(ChatMessage.contact_id, func.max(ChatMessage.id).label("mid"))
-        .where(ChatMessage.contact_id.in_(ids))
-        .group_by(ChatMessage.contact_id)
-        .subquery()
-    )
-    rows = await session.scalars(select(ChatMessage).join(newest, ChatMessage.id == newest.c.mid))
-    return {m.contact_id: m for m in rows}
 
 
 # ---- conversations -----------------------------------------------------------------------
@@ -167,90 +72,14 @@ async def contacts(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> ContactsPage:
     """People who wrote to the account, the most recent conversation first."""
-    now = utcnow()
-    query = select(Contact).where(Contact.anonymized_at.is_(None))
-    if search:
-        query = query.where(Contact.username.contains(search.strip().lstrip("@").lower()))
-    if view == "open":
-        query = query.where(Contact.last_inbound_at > now - MESSAGING_WINDOW)
-    elif view == "human":
-        query = query.where(Contact.human_until > now)
-    async with session_factory() as session:
-        rows = list(
-            await session.scalars(
-                query.order_by(func.coalesce(Contact.last_inbound_at, Contact.first_seen_at).desc())
-            )
-        )
-        if tag:
-            rows = [c for c in rows if tag in (c.tags or [])]
-        page = rows[offset : offset + limit]
-        last = await _last_messages(session, [c.id for c in page])
-        summary = await _summary(session)
-        all_tags = sorted(
-            {t for tags in await session.scalars(select(Contact.tags)) for t in (tags or [])}
-        )
-    return ContactsPage(
-        summary=summary,
-        contacts=[_contact_out(c, last.get(c.id)) for c in page],
-        total=len(rows),
-        tags=all_tags,
-    )
-
-
-async def _detail(session: AsyncSession, contact: Contact) -> ContactDetail:
-    messages = list(
-        await session.scalars(
-            select(ChatMessage)
-            .where(ChatMessage.contact_id == contact.id)
-            .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
-            .limit(MESSAGES_SHOWN)
-        )
-    )[::-1]
-    scheduled = list(
-        await session.scalars(
-            select(ChatOutbox)
-            .where(
-                ChatOutbox.contact_id == contact.id,
-                ChatOutbox.status.in_((OutboxStatus.PENDING, OutboxStatus.RUNNING)),
-            )
-            .order_by(ChatOutbox.run_at)
-        )
-    )
-    problems = list(
-        await session.scalars(
-            select(ChatOutbox)
-            .where(
-                ChatOutbox.contact_id == contact.id,
-                ChatOutbox.status.in_((OutboxStatus.FAILED, OutboxStatus.UNCONFIRMED)),
-            )
-            .order_by(ChatOutbox.updated_at.desc())
-            .limit(10)
-        )
-    )
-    return ContactDetail(
-        contact=_contact_out(contact, messages[-1] if messages else None),
-        messages=[
-            ChatMessageOut(
-                id=m.id,
-                direction=m.direction,
-                source=m.source,
-                text=m.text,
-                payload=m.payload,
-                flow_id=m.flow_id,
-                step_id=m.step_id,
-                cost_usd=m.cost_usd,
-                created_at=m.created_at,
-            )
-            for m in messages
-        ],
-        scheduled=[_outbox_out(o) for o in scheduled],
-        problems=[_outbox_out(o) for o in problems],
+    return await contacts_page(
+        session_factory, search=search, tag=tag, view=view, offset=offset, limit=limit
     )
 
 
 async def _get_contact(session: AsyncSession, contact_id: int) -> Contact:
-    contact = await session.get(Contact, contact_id)
-    if contact is None or contact.anonymized_at is not None:
+    contact = await find_contact(session, contact_id)
+    if contact is None:
         raise ApiError(404, "contact not found")
     return contact
 
@@ -258,7 +87,7 @@ async def _get_contact(session: AsyncSession, contact_id: int) -> Contact:
 @router.get("/contacts/{contact_id}")
 async def contact(contact_id: int, session_factory: SessionFactoryDep) -> ContactDetail:
     async with session_factory() as session:
-        return await _detail(session, await _get_contact(session, contact_id))
+        return await contact_detail(session, await _get_contact(session, contact_id))
 
 
 @router.patch("/contacts/{contact_id}")
@@ -279,7 +108,7 @@ async def patch_contact(
         elif body.human is False:
             found.human_until, found.human_reason = None, None
     async with session_factory() as session:
-        return await _detail(session, await _get_contact(session, contact_id))
+        return await contact_detail(session, await _get_contact(session, contact_id))
 
 
 @router.post("/contacts/{contact_id}/messages", status_code=202)
@@ -308,7 +137,7 @@ async def reply(
         )
     _wake(request)
     async with session_factory() as session:
-        return await _detail(session, await _get_contact(session, contact_id))
+        return await contact_detail(session, await _get_contact(session, contact_id))
 
 
 @router.delete("/outbox/{outbox_id}", status_code=204)
@@ -418,30 +247,6 @@ async def delete_flow(flow_id: int, session_factory: SessionFactoryDep) -> Respo
 # ---- settings and the AI -----------------------------------------------------------------
 
 
-async def _usage(session: AsyncSession) -> ChatUsage:
-    day = utcnow() - timedelta(days=1)
-    rows = (
-        await session.execute(
-            select(
-                ChatMessage.source, func.count(), func.coalesce(func.sum(ChatMessage.cost_usd), 0.0)
-            )
-            .where(
-                ChatMessage.created_at >= day,
-                ChatMessage.source.in_((ChatSource.AI, ChatSource.HANDOFF)),
-            )
-            .group_by(ChatMessage.source)
-        )
-    ).all()
-    counts = {source: (int(n), float(cost or 0)) for source, n, cost in rows}
-    ai_n, ai_cost = counts.get(ChatSource.AI, (0, 0.0))
-    handoff_n, handoff_cost = counts.get(ChatSource.HANDOFF, (0, 0.0))
-    return ChatUsage(
-        ai_replies_24h=ai_n,
-        ai_cost_24h_usd=round(ai_cost + handoff_cost, 4),
-        handoffs_24h=handoff_n,
-    )
-
-
 @router.get("/config")
 async def get_config(settings: SettingsDep, session_factory: SessionFactoryDep) -> ChatConfigOut:
     async with session_factory() as session:
@@ -449,7 +254,7 @@ async def get_config(settings: SettingsDep, session_factory: SessionFactoryDep) 
             config=await load_chat_config(session),
             ai_available=settings.openrouter_api_key is not None,
             default_model=settings.chat_ai_model,
-            usage=await _usage(session),
+            usage=await chat_usage(session),
         )
 
 
@@ -478,7 +283,7 @@ async def put_config(
             config=await load_chat_config(session),
             ai_available=settings.openrouter_api_key is not None,
             default_model=settings.chat_ai_model,
-            usage=await _usage(session),
+            usage=await chat_usage(session),
         )
 
 

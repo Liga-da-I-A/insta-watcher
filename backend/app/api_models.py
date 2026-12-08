@@ -672,10 +672,15 @@ class MediaOut(BaseModel):
     size_bytes: int
 
 
+# The kinds the calendar accepts, shared by the admin API and the MCP server's schedule tool.
+# A new kind (Reels) is added here, to models.PostKind and to publisher.check_media_count.
+ScheduleKind = Literal["IMAGE", "CAROUSEL"]
+
+
 class PostIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["IMAGE", "CAROUSEL"]
+    kind: ScheduleKind
     caption: str = Field(default="", max_length=2200)
     scheduled_at: datetime
     media_ids: list[int] = Field(min_length=1, max_length=10)
@@ -684,7 +689,7 @@ class PostIn(BaseModel):
 class PostPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["IMAGE", "CAROUSEL"] | None = None
+    kind: ScheduleKind | None = None
     caption: str | None = Field(default=None, max_length=2200)
     scheduled_at: datetime | None = None
     media_ids: list[int] | None = Field(default=None, min_length=1, max_length=10)

@@ -49,7 +49,6 @@ from app.campaigns import (
     CampaignInput,
     create_campaign,
     duplicate_campaign,
-    list_campaigns,
     set_campaign_state,
     update_campaign,
 )
@@ -80,6 +79,13 @@ from app.models import (
     WebhookEvent,
 )
 from app.ops import OpsLevel, OpsSource, record
+from app.queries import (
+    campaign_view,
+    campaign_views,
+    deliveries_page,
+    delivery_counts,
+    delivery_out,
+)
 from app.reconciler import reconcile
 from app.routers.public import SessionFactoryDep, SettingsDep
 from app.status import collect_status, summarize_webhook_payload
@@ -317,52 +323,11 @@ async def posts(
 # ---- campaigns ---------------------------------------------------------------------------
 
 
-async def _counts(
-    session: AsyncSession, campaign_id: int | None = None
-) -> dict[int, DeliveryCounts]:
-    query = select(Delivery.campaign_id, Delivery.status, func.count(Delivery.id)).group_by(
-        Delivery.campaign_id, Delivery.status
-    )
-    if campaign_id is not None:
-        query = query.where(Delivery.campaign_id == campaign_id)
-    counts: dict[int, DeliveryCounts] = {}
-    for cid, state, n in (await session.execute(query)).all():
-        setattr(counts.setdefault(cid, DeliveryCounts()), str(state).lower(), n)
-    return counts
-
-
-def _campaign_out(campaign: Campaign, counts: DeliveryCounts | None) -> CampaignOut:
-    return CampaignOut(
-        id=campaign.id,
-        name=campaign.name,
-        is_active=campaign.is_active,
-        post_id=campaign.post_id,
-        match_any_post=campaign.match_any_post,
-        trigger_comments=campaign.trigger_comments,
-        trigger_story_replies=campaign.trigger_story_replies,
-        trigger_messages=campaign.trigger_messages,
-        keywords=list(campaign.keywords),
-        match_mode=campaign.match_mode,
-        dm_message=campaign.dm_message,
-        link_url=campaign.link_url,
-        link_button_label=campaign.link_button_label,
-        follow_gate_enabled=campaign.follow_gate_enabled,
-        follow_gate_message=campaign.follow_gate_message,
-        follow_gate_button_label=campaign.follow_gate_button_label,
-        public_reply_messages=list(campaign.public_reply_messages),
-        created_at=campaign.created_at,
-        updated_at=campaign.updated_at,
-        deliveries=counts or DeliveryCounts(),
-    )
-
-
 async def _campaign_response(sf: SessionFactory, campaign_id: int) -> CampaignOut:
-    async with sf() as session:
-        campaign = await session.get(Campaign, campaign_id)
-        if campaign is None or campaign.deleted_at is not None:
-            raise _not_found("campaign")
-        counts = await _counts(session, campaign_id)
-    return _campaign_out(campaign, counts.get(campaign_id))
+    out = await campaign_view(sf, campaign_id)
+    if out is None:
+        raise _not_found("campaign")
+    return out
 
 
 @router.get("/limits")
@@ -390,10 +355,7 @@ async def match_test(body: MatchTestIn) -> MatchTestOut:
 
 @router.get("/campaigns")
 async def get_campaigns(session_factory: SessionFactoryDep) -> list[CampaignOut]:
-    async with session_factory() as session:
-        campaigns = await list_campaigns(session)
-        counts = await _counts(session)
-    return [_campaign_out(c, counts.get(c.id)) for c in campaigns]
+    return await campaign_views(session_factory)
 
 
 @router.post("/campaigns", status_code=201)
@@ -474,7 +436,7 @@ async def campaign_stats(
                 .order_by(day)
             )
         ).all()
-        totals = (await _counts(session, campaign_id)).get(campaign_id, DeliveryCounts())
+        totals = (await delivery_counts(session, campaign_id)).get(campaign_id, DeliveryCounts())
     per_day: dict[str, DayStats] = {}
     for d, state, n in rows:
         setattr(per_day.setdefault(d, DayStats(day=d)), str(state).lower(), n)
@@ -482,34 +444,6 @@ async def campaign_stats(
 
 
 # ---- deliveries --------------------------------------------------------------------------
-
-
-def _delivery_out(delivery: Delivery, campaign_name: str) -> DeliveryOut:
-    return DeliveryOut(
-        id=delivery.id,
-        created_at=delivery.created_at,
-        campaign_id=delivery.campaign_id,
-        campaign_name=campaign_name,
-        trigger=delivery.trigger,
-        origin=delivery.origin,
-        media_id=delivery.media_id,
-        actor_username=delivery.actor_username,
-        text=delivery.text,
-        matched_keyword=delivery.matched_keyword,
-        status=delivery.status,
-        attempts=delivery.attempts,
-        dm_sent_at=delivery.dm_sent_at,
-        error_message=delivery.error_message,
-        public_reply_status=delivery.public_reply_status,
-        public_reply_sent_at=delivery.public_reply_sent_at,
-        public_reply_error=delivery.public_reply_error,
-        gate_state=delivery.gate_state,
-        gate_taps=delivery.gate_taps,
-        followup_status=delivery.followup_status,
-        followup_sent_at=delivery.followup_sent_at,
-        followup_error=delivery.followup_error,
-        anonymized=delivery.anonymized_at is not None,
-    )
 
 
 @router.get("/deliveries")
@@ -522,27 +456,15 @@ async def deliveries(
     before: Annotated[int | None, Query(description="cursor: next_cursor of the last page")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> DeliveryPage:
-    query = (
-        select(Delivery, Campaign.name)
-        .join(Campaign, Campaign.id == Delivery.campaign_id)
-        .order_by(Delivery.id.desc())
-        .limit(limit + 1)
+    return await deliveries_page(
+        session_factory,
+        campaign_id=campaign_id,
+        status=status,
+        since=_aware(since, "since"),
+        until=_aware(until, "until"),
+        before=before,
+        limit=limit,
     )
-    if campaign_id is not None:
-        query = query.where(Delivery.campaign_id == campaign_id)
-    if status is not None:
-        query = query.where(Delivery.status == status)
-    if (start := _aware(since, "since")) is not None:
-        query = query.where(Delivery.created_at >= start)
-    if (end := _aware(until, "until")) is not None:
-        query = query.where(Delivery.created_at < end)
-    if before is not None:
-        query = query.where(Delivery.id < before)
-    async with session_factory() as session:
-        rows = (await session.execute(query)).all()
-    items = [_delivery_out(d, name) for d, name in rows[:limit]]
-    next_cursor = items[-1].id if len(rows) > limit else None
-    return DeliveryPage(items=items, next_cursor=next_cursor)
 
 
 @router.post("/deliveries/{delivery_id}/retry")
@@ -600,7 +522,7 @@ async def retry_delivery(
             f"delivery {delivery.id} requeued from {previous} by the owner",
         )
         campaign = await session.get(Campaign, delivery.campaign_id)
-        out = _delivery_out(delivery, campaign.name if campaign else "")
+        out = delivery_out(delivery, campaign.name if campaign else "")
     return out
 
 
