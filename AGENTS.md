@@ -4,7 +4,7 @@ Regras operacionais para qualquer agente de código neste repositório. Contexto
 
 ## Estado do repositório
 
-Funcional de ponta a ponta. O `backend/` tem webhook, dispatcher, worker com fila e rate limit, reconciliador, token criptografado com refresh, retenção, páginas legais, insights, concorrência, Chat (fluxos e I.A. no direct), API de admin e a CLI de operação (com `doctor`). O `frontend/` tem o painel completo. A raiz tem o `docker-compose.yml` (API, painel e gateway Caddy), o `deploy/` tem o Caddyfile e o `scripts/` tem o setup, a CLI e o backup. Não invente comando que não esteja listado aqui. Se faltar um, proponha e adicione a este arquivo.
+Funcional de ponta a ponta. O `backend/` tem webhook, dispatcher, worker com fila e rate limit, reconciliador, token criptografado com refresh, retenção, páginas legais, insights, concorrência, Chat (fluxos e I.A. no direct), agenda de posts, API de admin, servidor MCP (`/mcp`) e a CLI de operação (com `doctor`). O `frontend/` tem o painel completo. A raiz tem o `docker-compose.yml` (API, painel e gateway Caddy), o `deploy/` tem o Caddyfile e o `scripts/` tem o setup, a CLI e o backup. Não invente comando que não esteja listado aqui. Se faltar um, proponha e adicione a este arquivo.
 
 ## Layout previsto
 
@@ -17,6 +17,10 @@ backend/
     logging_setup.py   # redação de query string e Bearer nos logs
     cli.py             # CLI de operação até o painel existir
     campaigns.py       # validação e gravação de campanhas
+    schedule.py        # regras e ações da agenda (painel e MCP)
+    queries.py         # leituras compartilhadas: campanhas, entregas, Chat, insights (painel e MCP)
+    mcp_server.py      # servidor MCP em /mcp: ferramentas, auth por MCP_TOKEN (docs/mcp.md)
+    publisher.py       # loop que publica os posts da agenda
     dispatcher.py      # webhook_event -> delivery + jobs (idempotência)
     maintenance.py     # retenção, ledger e refresh de token
     status.py          # snapshot para /api/v1/status e `cli status`
@@ -65,7 +69,9 @@ Instalação e operação (Docker, qualquer máquina; `docs/deploy.md`):
 
 - `./scripts/setup.sh` instala: pergunta o modo (domain, proxy, tunnel, cloudflare, local, vercel), escreve o `.env`, gera os segredos, sobe os containers e imprime o que colar na Meta. Rodar de novo é seguro (não troca segredos já gerados).
 - `./scripts/setup.sh --mode MODE --yes` sem perguntas, lendo as respostas do ambiente (lista no topo do script).
-- `./scripts/setup.sh --show` imprime de novo as URLs e os valores para a Meta.
+- `./scripts/setup.sh --show` imprime de novo as URLs e os valores para a Meta, e a URL do MCP.
+- `./scripts/setup.sh --rotate-mcp-token` troca o `MCP_TOKEN` e reinicia a API.
+- `./scripts/iw mcp-token` imprime o `MCP_TOKEN` para a pessoa colar no cliente de I.A. Só imprime num terminal; um agente não deve pedir nem ler esse valor.
 - `./scripts/iw doctor` confere a instalação e diz o próximo passo de cada pendência. Sai com código 1 enquanto falta algo obrigatório.
 - `./scripts/iw set-token`, `./scripts/iw subscribe`, `./scripts/iw --help` a CLI de operação dentro do container.
 - `docker compose up -d --build` sobe ou atualiza. `docker compose logs -f api` acompanha. As migrações rodam no boot.
@@ -83,9 +89,10 @@ Backend (`cd backend`):
 - `uv run ruff check . && uv run ruff format --check .` lint e formatação.
 - `uv run mypy app` tipos.
 - `uv run alembic upgrade head` aplica migrações.
+- `uv run pytest tests/test_mcp.py` testa o servidor MCP (auth, ferramentas, escopo sem envio).
 - `uv run alembic revision --autogenerate -m "mensagem"` cria migração.
 - `uv run python -m app.export_openapi ../frontend/openapi.json` grava o schema da API para o frontend. Rode depois de mudar rota ou modelo da API.
-- `uv run python -m app.cli --help` comandos administrativos (`set-token`, `subscribe`, `status`, `pause`, `resume`, `posts`, `campaign create|list|pause|resume|delete`, `deliveries`, `events`). Token sempre por prompt, nunca por argumento. Com Docker: `./scripts/iw ...`.
+- `uv run python -m app.cli --help` comandos administrativos (`set-token`, `subscribe`, `status`, `mcp-token`, `pause`, `resume`, `posts`, `campaign create|list|pause|resume|delete`, `deliveries`, `events`). Token sempre por prompt, nunca por argumento. Com Docker: `./scripts/iw ...`.
 
 Windows com Smart App Control: a extensão compilada do SQLAlchemy 2.1 é bloqueada ("An Application Control policy has blocked this file"). Contorno local, só no `.venv`: `DISABLE_SQLALCHEMY_CEXT=1 uv pip install --reinstall --no-binary sqlalchemy sqlalchemy==<versão do uv.lock>` e depois `uv run --no-sync ...`. Um `uv sync` desfaz o contorno. Na imagem Linux isso não acontece.
 
@@ -160,7 +167,7 @@ Para um agente (Claude Code, Codex, Cursor e afins) instalar o insta-watcher par
 1. Leia `docs/deploy.md` e `docs/meta-setup.md` antes de agir.
 2. Descubra sozinho o que dá: `docker info`, `docker compose version`, se é um servidor (IP público, portas 80 e 443 livres: `ss -ltnp` ou `docker ps`), se já existe um proxy reverso, se há um domínio apontando para a máquina (`dig +short DOMINIO`). Pergunte só o que não dá para descobrir: onde vai rodar, o domínio e o email de contato público.
 3. Escolha o modo com a pessoa: `domain` (servidor com domínio e portas 80/443 livres), `proxy` (já existe um proxy; use `deploy/compose.proxy-network.yml` se ele roda em Docker), `tunnel` (computador da pessoa, para testar), `cloudflare` (túnel fixo), `local` (só olhar o painel), `vercel`.
-4. **Segredos nunca passam pelo chat.** Os dois segredos do app da Meta, o token do Instagram, as chaves do OpenRouter e do Apify e a senha do painel são digitados pela própria pessoa, no terminal dela: `./scripts/setup.sh --mode MODE` (prompts ocultos) e `./scripts/iw set-token`. Os segredos gerados (`ENCRYPTION_KEY` e afins) o script cria sozinho. Se a pessoa colar um segredo na conversa, avise para trocar.
+4. **Segredos nunca passam pelo chat.** Os dois segredos do app da Meta, o token do Instagram, as chaves do OpenRouter e do Apify e a senha do painel são digitados pela própria pessoa, no terminal dela: `./scripts/setup.sh --mode MODE` (prompts ocultos) e `./scripts/iw set-token`. Os segredos gerados (`ENCRYPTION_KEY`, `MCP_TOKEN` e afins) o script cria sozinho. Para ligar um assistente ao MCP, a pessoa roda `./scripts/iw mcp-token` no terminal dela e cola no cliente (`docs/mcp.md`). Se a pessoa colar um segredo na conversa, avise para trocar.
 5. Conduza o `docs/meta-setup.md` um passo por vez, com os valores exatos de `./scripts/setup.sh --show`. O app da Meta precisa da instalação no ar antes do passo do webhook.
 6. Termine com `./scripts/iw doctor` sem nenhuma linha `XX`, e proponha o teste de ponta a ponta: comentar uma palavra-chave de outra conta e ver a DM chegar (Diagnóstico mostra o webhook recebido).
 7. Não mude `ENCRYPTION_KEY` de uma instalação existente, não apague o volume `insta_watcher_data` e não publique portas da API: tudo passa pelo gateway.

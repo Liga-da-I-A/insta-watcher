@@ -104,9 +104,16 @@ Hoje a Agenda só aceita imagem: o editor só abre imagem e a API recusa outro `
 
 Stories saem junto, porque usam o mesmo envio de imagem e vídeo. Depois disso: vídeo no carrossel, primeiro comentário, marcar pessoas e colaboradores.
 
-### MCP do app (não começado)
+## MCP do app (primeira etapa feita em 2026-12-08)
 
-Servidor MCP que expõe as ações do painel (agenda, campanhas, insights, chat) para Claude, ChatGPT e outros clientes. Primeira etapa com token próprio, depois OAuth.
+Servidor MCP em `/mcp`, dentro da API, com token próprio (`MCP_TOKEN`): leitura de status, insights, posts, campanhas, entregas, conversas e agenda; criar, pausar e retomar campanha; agendar, mover e cancelar post com imagens já enviadas pelo painel. Nada envia mensagem (`docs/mcp.md`). Falta confirmar com clientes reais: o `claude mcp add` com cabeçalho, a ponte `mcp-remote` no Claude Desktop, o Cursor e o ChatGPT.
+
+### Próximo: OAuth no MCP (não começado)
+
+- OAuth 2.1 com descoberta (`/.well-known/oauth-protected-resource`), para os conectores do Claude.ai, Claude Desktop e ChatGPT que não aceitam cabeçalho fixo. O SDK já traz as peças (`TokenVerifier`, rotas de autorização); falta decidir se a própria API emite os tokens (login com a senha do painel) ou se usa um provedor externo.
+- Tokens com escopo (só leitura contra leitura e gestão) e validade, revogáveis pelo painel.
+- Rate limit por token nas rotas `/mcp`.
+- Reels na agenda (fase 2 acima) aparecem no `schedule_post` quando o tipo novo entrar em `ScheduleKind`.
 
 ## Fase 4: Publicar
 

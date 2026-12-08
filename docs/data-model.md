@@ -180,7 +180,7 @@ Distingue o repasse do mesmo toque de um toque novo, inclusive depois de reiníc
 | Coluna | Tipo | Notas |
 |---|---|---|
 | id | INTEGER PK | |
-| source | TEXT | `WORKER`, `TOKEN`, `RECONCILER`, `WEBHOOK`, `SYSTEM` |
+| source | TEXT | `WORKER`, `TOKEN`, `RECONCILER`, `WEBHOOK`, `SYSTEM`, `PUBLISHER`, `MCP` (mudança feita por um assistente pelo `/mcp`) |
 | level | TEXT | `INFO`, `WARNING`, `ERROR` |
 | message | TEXT | |
 | payload | JSON NULL | sem segredos e sem texto de usuário |

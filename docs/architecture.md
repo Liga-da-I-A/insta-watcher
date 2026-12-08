@@ -20,6 +20,8 @@ Um container, um processo Uvicorn (`--workers 1`). Dentro dele, o FastAPI atende
 
 Um processo só porque o SQLite tem um escritor e a fila depende de claims atômicos. Dois processos exigiriam outro mecanismo de lock. Para uma conta, isso não compensa.
 
+O servidor MCP (`/mcp`, seção Servidor MCP) não é um loop: é uma rota do mesmo FastAPI, e o gerenciador de sessões do SDK vive no lifespan junto com os loops.
+
 A CLI (`python -m app.cli`) roda como um segundo processo, mas só grava campanha, conta e pausa. Não toca na fila nem no rate limit, então não conflita com o processo principal (o WAL e o `busy_timeout` cobrem as escritas).
 
 ## Insights
@@ -244,7 +246,7 @@ A implementação atual é `KeywordMatcher`. Uma classificação de intenção p
 Passo a passo em `docs/deploy.md`. Arquivos: `docker-compose.yml`, `deploy/Caddyfile`, `backend/Dockerfile`, `frontend/Dockerfile`, `scripts/setup.sh`.
 
 - Três serviços: `api`, `web` (perfil `web`) e `gateway` (Caddy), mais túneis da Cloudflare opcionais (perfis `tunnel` e `named-tunnel`). O mesmo compose serve todos os modos; o que muda é o `.env` (`SITE_ADDRESS`, `HTTP_BIND`, `HTTPS_BIND`, `COMPOSE_PROFILES`).
-- Só o gateway publica porta. Ele manda `/webhook`, `/health` e as páginas legais para a API, fecha `/api/v1` e `/docs`, e o resto vai para o painel. Com um domínio em `SITE_ADDRESS`, o Caddy emite e renova o certificado sozinho.
+- Só o gateway publica porta. Ele manda `/webhook`, `/health`, as páginas legais e `/mcp` para a API, fecha `/api/v1` e `/docs`, e o resto vai para o painel. Com um domínio em `SITE_ADDRESS`, o Caddy emite e renova o certificado sozinho.
 - Imagem da API multi-stage com bases fixadas por digest, usuário não-root (uid 10001), venv pronta no build. Em execução não roda `uv`, porque o filesystem é somente leitura. O painel é um build `standalone` do Next.js, também não-root.
 - No boot: `alembic upgrade head` e depois `uvicorn --workers 1 --proxy-headers`. Como a API não publica porta, só o gateway e o painel, na rede interna do compose, chegam até ela, e por isso `FORWARDED_ALLOW_IPS` é `*`.
 - Containers com `read_only`, `tmpfs /tmp`, `cap_drop: ALL`, `no-new-privileges`, limites de memória e PIDs. O gateway recebe só `NET_BIND_SERVICE`.
@@ -267,6 +269,18 @@ Decisões tomadas em 2026-10-02:
 - **Contador de login no backend.** A senha é conferida no Next.js, com hash argon2 em `ADMIN_PASSWORD_HASH`. Um contador em memória não funcionaria, porque cada request na Vercel pode cair numa instância diferente. Um Redis gerenciado (Upstash ou Vercel KV) seria mais um serviço e mais um segredo. Por isso as falhas são registradas no SQLite pelas rotas `/api/v1/login-throttle/*`. Os detalhes estão em `docs/security.md`, seção 5.
 - **Reconciliação manual** (`POST /api/v1/reconcile`) divide um lock com o loop, então duas varreduras nunca rodam juntas.
 - **Retry pelo painel** só aceita `FAILED`, e `UNCONFIRMED` com `confirm_not_delivered: true`. O job volta para `PENDING` com as tentativas zeradas, e o `ops_event` registra quem pediu.
+
+## Servidor MCP
+
+Desde 2026-12-08. `app/mcp_server.py` expõe ferramentas para assistentes de I.A. (Claude, ChatGPT, Cursor) em `/mcp`. Uso e clientes em `docs/mcp.md`; ameaças em `docs/security.md`, seção 11.
+
+- **SDK oficial** (`mcp` 2.x, aprovado em 2026-12-08). `MCPServer` monta as ferramentas a partir de funções tipadas (pydantic na entrada e na saída). O `StreamableHTTPSessionManager` é criado em `create_app` e roda no lifespan da API (`McpMount.running`); a rota `/mcp` entra no roteador do FastAPI, embrulhada em `BearerAuth`. Nada de segundo processo nem de porta nova.
+- **Sem estado, respostas JSON** (`stateless_http`, `json_response`): cada POST é independente, então não há sessão para perder num reinício nem fluxo SSE para o gateway segurar. `GET /mcp` responde 405.
+- **Auth**: `MCP_TOKEN` estático, comparado em tempo constante, só ativa a rota quando existe. OAuth fica para a próxima etapa (`docs/roadmap.md`).
+- **Escopo fechado**: leitura e gestão, nunca envio de mensagem. As ferramentas reutilizam o código do painel: `app/campaigns.py` (validação de campanha), `app/schedule.py` (regras da agenda, extraídas de `routers/posts.py`) e `app/queries.py` (leituras de campanhas, entregas, Chat e insights, extraídas dos routers). Os routers e o MCP chamam as mesmas funções.
+- **Saída enxuta**: cada resposta é um bloco de texto JSON, sem `structuredContent` nem `outputSchema`, que dobrariam o que o cliente carrega no contexto do modelo. Listas com limite e paginação; legendas cortadas; entregas sem texto de comentário.
+- **Auditoria**: toda escrita grava `ops_event` com `source = MCP`, só com ids e estados.
+- **Tipos de post**: `schedule_post` aceita os tipos de `ScheduleKind` (`app/api_models.py`), o mesmo do `POST /api/v1/schedule/posts`. Um tipo novo (Reels) entra em `ScheduleKind`, em `PostKind` e na regra de `check_media_count`; a ferramenta passa a aceitá-lo sem mudança.
 
 ## Limites e quando mudar
 
