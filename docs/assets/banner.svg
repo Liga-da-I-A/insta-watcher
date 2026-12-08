@@ -6,12 +6,12 @@
       <rect width="1280" height="420" rx="28"/>
     </clipPath>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#070b18"/>
-      <stop offset="1" stop-color="#0f1630"/>
+      <stop offset="0" stop-color="#070c0a"/>
+      <stop offset="1" stop-color="#10291f"/>
     </linearGradient>
     <radialGradient id="glowBlue" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#1f5eff" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#1f5eff" stop-opacity="0"/>
+      <stop offset="0" stop-color="#1dbf85" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#1dbf85" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="glowPink" cx="0.5" cy="0.5" r="0.5">
       <stop offset="0" stop-color="#d63384" stop-opacity="0.45"/>
@@ -19,16 +19,16 @@
     </radialGradient>
     <linearGradient id="word" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.55" stop-color="#c9d6ff"/>
-      <stop offset="1" stop-color="#ff9ec8"/>
+      <stop offset="0.55" stop-color="#cff2e0"/>
+      <stop offset="1" stop-color="#1dbf85"/>
     </linearGradient>
     <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3b74ff"/>
-      <stop offset="1" stop-color="#1f5eff"/>
+      <stop offset="0" stop-color="#cff2e0"/>
+      <stop offset="1" stop-color="#1dbf85"/>
     </linearGradient>
     <linearGradient id="dm" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6a5cff"/>
-      <stop offset="1" stop-color="#c13584"/>
+      <stop offset="0" stop-color="#1dbf85"/>
+      <stop offset="1" stop-color="#0b3b30"/>
     </linearGradient>
     <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
       <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.045" stroke-width="1"/>
@@ -54,11 +54,11 @@
       <circle cx="12" cy="12" r="3"/>
     </g>
   </g>
-  <text x="88" y="262" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="86" font-weight="800" letter-spacing="-3" fill="url(#word)">insta-watcher</text>
-  <text x="92" y="312" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="500" fill="#aab6d8">Comentou a palavra, recebeu no direct. Self-hosted, do seu jeito.</text>
+  <text x="88" y="262" font-family="'Avenir Next', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="86" font-weight="800" letter-spacing="-3" fill="url(#word)">insta-watcher</text>
+  <text x="92" y="312" font-family="'Avenir Next', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="500" fill="#a9b5b0">Comentou a palavra, recebeu no direct. Self-hosted, do seu jeito.</text>
 
   <!-- feature chips -->
-  <g font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#dfe6ff">
+  <g font-family="'Avenir Next', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="600" fill="#e3f6ec">
     <g transform="translate(92 344)">
       <rect width="170" height="38" rx="19" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.14"/>
       <text x="85" y="25" text-anchor="middle">comentário → DM</text>
@@ -76,24 +76,24 @@
       <text x="56" y="25" text-anchor="middle">insights</text>
     </g>
     <g transform="translate(686 344)">
-      <rect width="138" height="38" rx="19" fill="#1f5eff" fill-opacity="0.22" stroke="#5b8cff" stroke-opacity="0.6"/>
-      <text x="69" y="25" text-anchor="middle" fill="#cfdcff">open source</text>
+      <rect width="138" height="38" rx="19" fill="#1dbf85" fill-opacity="0.22" stroke="#1dbf85" stroke-opacity="0.6"/>
+      <text x="69" y="25" text-anchor="middle" fill="#cff2e0">open source</text>
     </g>
   </g>
 
   <!-- phone -->
   <g transform="translate(930 46)" filter="url(#shadow)">
-    <rect width="272" height="328" rx="38" fill="#0a0d16" stroke="#ffffff" stroke-opacity="0.12" stroke-width="2"/>
+    <rect width="272" height="328" rx="38" fill="#0c1311" stroke="#ffffff" stroke-opacity="0.12" stroke-width="2"/>
     <rect x="106" y="14" width="60" height="8" rx="4" fill="#ffffff" fill-opacity="0.12"/>
 
-    <g font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <g font-family="'Avenir Next', 'Segoe UI', Helvetica, Arial, sans-serif">
       <!-- the comment -->
-      <circle cx="40" cy="62" r="13" fill="#2a3150"/>
-      <text x="62" y="58" font-size="12" font-weight="700" fill="#e8ecff">@fulana</text>
-      <text x="62" y="76" font-size="14" fill="#c4cbe4">quero o <tspan font-weight="800" fill="#ffffff">LINK</tspan></text>
+      <circle cx="40" cy="62" r="13" fill="#1c2b26"/>
+      <text x="62" y="58" font-size="12" font-weight="700" fill="#eef9f3">@fulana</text>
+      <text x="62" y="76" font-size="14" fill="#c5d3cd">quero o <tspan font-weight="800" fill="#ffffff">LINK</tspan></text>
 
       <!-- arrow down -->
-      <g stroke="#5b8cff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <g stroke="#1dbf85" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path d="M136 98v30"/>
         <path d="M128 120l8 9 8-9"/>
       </g>
@@ -106,10 +106,10 @@
       <text x="136" y="235" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">Baixar agora</text>
 
       <!-- quick replies -->
-      <rect x="96" y="278" width="72" height="28" rx="14" fill="none" stroke="#a78bfa" stroke-opacity="0.85"/>
-      <text x="132" y="297" font-size="12" font-weight="600" fill="#ddd6fe" text-anchor="middle">Curso</text>
-      <rect x="176" y="278" width="72" height="28" rx="14" fill="none" stroke="#a78bfa" stroke-opacity="0.85"/>
-      <text x="212" y="297" font-size="12" font-weight="600" fill="#ddd6fe" text-anchor="middle">Falar</text>
+      <rect x="96" y="278" width="72" height="28" rx="14" fill="none" stroke="#1dbf85" stroke-opacity="0.85"/>
+      <text x="132" y="297" font-size="12" font-weight="600" fill="#cff2e0" text-anchor="middle">Curso</text>
+      <rect x="176" y="278" width="72" height="28" rx="14" fill="none" stroke="#1dbf85" stroke-opacity="0.85"/>
+      <text x="212" y="297" font-size="12" font-weight="600" fill="#cff2e0" text-anchor="middle">Falar</text>
     </g>
   </g>
 </svg>

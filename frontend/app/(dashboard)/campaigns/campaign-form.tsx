@@ -7,7 +7,17 @@ import useSWR from "swr";
 import { ArrowLeftIcon } from "@/components/icons";
 import { PhonePreview } from "@/components/phone-preview";
 import { PostPicker } from "@/components/post-picker";
-import { Button, Card, Field, Notice, OptionCard, ToggleCard, inputClass } from "@/components/ui";
+import {
+  Button,
+  Card,
+  Field,
+  Notice,
+  OptionCard,
+  ToggleCard,
+  TitleDot,
+  inputClass,
+  pageTitleClass,
+} from "@/components/ui";
 import { ApiCallError } from "@/lib/api-error";
 import { browserApi, unwrap } from "@/lib/api.client";
 import {
@@ -227,8 +237,9 @@ export function CampaignForm(props: Props) {
         >
           <ArrowLeftIcon size={20} />
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className={pageTitleClass}>
           {isCreate ? t.titleNew : t.titleEdit}
+          <TitleDot />
         </h1>
       </div>
 

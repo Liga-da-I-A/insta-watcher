@@ -4,7 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeftIcon, PlusIcon, RefreshIcon, TrashIcon } from "@/components/icons";
-import { Button, Card, Field, IconButton, Notice, Switch, inputClass, selectClass } from "@/components/ui";
+import {
+  Button,
+  Card,
+  Field,
+  IconButton,
+  Notice,
+  Switch,
+  TitleDot,
+  inputClass,
+  pageTitleClass,
+  selectClass,
+} from "@/components/ui";
 import { ApiCallError } from "@/lib/api-error";
 import { browserApi, unwrap } from "@/lib/api.client";
 import { addKeywords } from "@/lib/campaign-form";
@@ -453,8 +464,9 @@ export function FlowEditor(props: Props) {
         >
           <ArrowLeftIcon size={20} />
         </Link>
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className={pageTitleClass}>
           {props.mode === "create" ? t.titleNew : t.titleEdit}
+          <TitleDot />
         </h1>
       </div>
       <form

@@ -1,46 +1,50 @@
 @import "tailwindcss";
 
-/* Light is the base. Dark is its own set of layered surfaces, not an inversion: the canvas is
-   the darkest layer, cards sit one step above it, and inputs one more. "Unconfirmed" is violet
-   in both on purpose, so it is never mistaken for a plain failure. */
+/* The Liga da I.A. palette (guia visual v02, the same tokens as comunidade.ligadaia.com): four
+   source colors, ink #0b3b30, jade #1dbf85, mint #cff2e0 and white, used by role. Light is the
+   base; dark is its own set of layered surfaces, not an inversion. Actions are ink on mint in
+   light and jade in dark, like the platform; jade is the highlight (charts, the title dot).
+   "Unconfirmed" is violet in both on purpose, so it is never mistaken for a plain failure. */
 :root {
   color-scheme: light;
-  --bg: #f4f5f8;
+  --bg: #f5fbf8;
   --surface: #ffffff;
-  --surface-2: #f1f3f7;
-  --fg: #12151c;
-  --muted: #667085;
-  --line: #e4e7ec;
-  --accent: #1f5eff;
-  --accent-fg: #ffffff;
-  --accent-soft: #e7eeff;
-  --ok: #0e8a5f;
-  --ok-soft: #e3f6ee;
+  --surface-2: #eef9f3;
+  --fg: #0b3b30;
+  --muted: #45685f;
+  --line: #d6e6de;
+  --accent: #0b3b30;
+  --accent-fg: #cff2e0;
+  --accent-soft: #cff2e0;
+  --highlight: #1dbf85;
+  --ok: #12a06d;
+  --ok-soft: #e3f6ec;
   --wait: #b25e09;
   --wait-soft: #fdf0dc;
-  --fail: #c9302c;
+  --fail: #b42318;
   --fail-soft: #fce8e6;
   --unconf: #6b3fc4;
   --unconf-soft: #efe8fb;
-  --card-shadow: 0 1px 2px rgb(16 24 40 / 0.04), 0 2px 8px rgb(16 24 40 / 0.05);
+  --card-shadow: 0 1px 2px rgb(11 59 48 / 0.04), 0 2px 8px rgb(11 59 48 / 0.05);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1014;
-  --surface: #171a21;
-  --surface-2: #1f232c;
-  --fg: #edeff4;
-  --muted: #9aa3b2;
-  --line: #2a2f3a;
-  --accent: #5b8cff;
-  --accent-fg: #0b1020;
-  --accent-soft: #172346;
+  --bg: #121212;
+  --surface: #1c1c1c;
+  --surface-2: #19211e;
+  --fg: #ededed;
+  --muted: #a9b5b0;
+  --line: #2b3330;
+  --accent: #1dbf85;
+  --accent-fg: #121212;
+  --accent-soft: #173329;
+  --highlight: #1dbf85;
   --ok: #3fcb93;
   --ok-soft: #12281f;
   --wait: #f0a64a;
   --wait-soft: #2e2312;
-  --fail: #ff7b72;
+  --fail: #f97066;
   --fail-soft: #301a19;
   --unconf: #b79bff;
   --unconf-soft: #251c3b;
@@ -51,20 +55,21 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0e1014;
-    --surface: #171a21;
-    --surface-2: #1f232c;
-    --fg: #edeff4;
-    --muted: #9aa3b2;
-    --line: #2a2f3a;
-    --accent: #5b8cff;
-    --accent-fg: #0b1020;
-    --accent-soft: #172346;
+    --bg: #121212;
+    --surface: #1c1c1c;
+    --surface-2: #19211e;
+    --fg: #ededed;
+    --muted: #a9b5b0;
+    --line: #2b3330;
+    --accent: #1dbf85;
+    --accent-fg: #121212;
+    --accent-soft: #173329;
+    --highlight: #1dbf85;
     --ok: #3fcb93;
     --ok-soft: #12281f;
     --wait: #f0a64a;
     --wait-soft: #2e2312;
-    --fail: #ff7b72;
+    --fail: #f97066;
     --fail-soft: #301a19;
     --unconf: #b79bff;
     --unconf-soft: #251c3b;
@@ -82,6 +87,7 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
+  --color-highlight: var(--highlight);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-wait: var(--wait);
@@ -91,8 +97,9 @@
   --color-unconf: var(--unconf);
   --color-unconf-soft: var(--unconf-soft);
   --shadow-card: var(--card-shadow);
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    sans-serif;
+  /* The platform's stack: no web font to download, and the CSP keeps font-src 'self'. */
+  --font-sans: "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 }
 
 body {
@@ -102,12 +109,17 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--fg);
   outline-offset: 2px;
 }
 
+::selection {
+  background: var(--highlight);
+  color: #0b3b30;
+}
+
 dialog::backdrop {
-  background: rgb(8 12 18 / 0.55);
+  background: rgb(11 59 48 / 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {

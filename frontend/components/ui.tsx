@@ -242,10 +242,24 @@ export function Field({
   );
 }
 
+/** Page titles: tight like the Liga platform, ending in the jade dot of the Liga wordmark. */
+export const pageTitleClass = "text-[1.75rem] leading-tight font-bold tracking-[-0.045em]";
+
+export function TitleDot() {
+  return (
+    <span aria-hidden className="text-highlight">
+      .
+    </span>
+  );
+}
+
 export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+      <h1 className={pageTitleClass}>
+        {title}
+        <TitleDot />
+      </h1>
       {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
     </div>
   );

@@ -91,13 +91,13 @@ export function LineChart({
         >
           <defs>
             <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+              <stop offset="0%" stopColor="var(--highlight)" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="var(--highlight)" stopOpacity="0" />
             </linearGradient>
           </defs>
           <line x1="0" x2={width} y1={height - 0.5} y2={height - 0.5} stroke="var(--line)" vectorEffect="non-scaling-stroke" />
           <path d={area} fill={`url(#${gradient})`} />
-          <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          <path d={path} fill="none" stroke="var(--highlight)" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
           {active != null ? (
             <line
               x1={x(active)}
@@ -283,7 +283,7 @@ export function Heatmap({
                   background:
                     count === 0
                       ? "var(--surface-2)"
-                      : `color-mix(in oklab, var(--accent) ${Math.round(18 + (count / max) * 82)}%, var(--surface-2))`,
+                      : `color-mix(in oklab, var(--highlight) ${Math.round(18 + (count / max) * 82)}%, var(--surface-2))`,
                 }}
               />
             ))}

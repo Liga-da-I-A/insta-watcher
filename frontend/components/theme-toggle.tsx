@@ -24,7 +24,7 @@ export function ThemeToggle({ initial }: { initial: Theme }) {
     <div
       role="radiogroup"
       aria-label={messages.theme.label}
-      className="flex rounded-lg bg-surface-2 p-0.5"
+      className="flex gap-0.5 rounded-full border border-line p-0.5"
     >
       {OPTIONS.map((option) => (
         <button
@@ -35,10 +35,9 @@ export function ThemeToggle({ initial }: { initial: Theme }) {
           aria-label={option.label}
           title={option.label}
           onClick={() => choose(option.value)}
-          className={`grid h-8 flex-1 place-items-center rounded-md transition-colors ${
-            theme === option.value
-              ? "bg-surface text-fg shadow-card"
-              : "text-muted hover:text-fg"
+          // The pressed option is the text color on the page color, like the platform's switch.
+          className={`grid h-8 flex-1 place-items-center rounded-full transition-colors ${
+            theme === option.value ? "bg-fg text-bg" : "text-muted hover:text-fg"
           }`}
         >
           {option.icon}
