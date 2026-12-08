@@ -74,7 +74,7 @@ Instalação e operação (Docker, qualquer máquina; `docs/deploy.md`):
 - `./scripts/iw mcp-token` imprime o `MCP_TOKEN` para a pessoa colar no cliente de I.A. Só imprime num terminal; um agente não deve pedir nem ler esse valor.
 - `./scripts/iw doctor` confere a instalação e diz o próximo passo de cada pendência. Sai com código 1 enquanto falta algo obrigatório.
 - `./scripts/iw set-token`, `./scripts/iw subscribe`, `./scripts/iw --help` a CLI de operação dentro do container.
-- `docker compose up -d --build` sobe ou atualiza. `docker compose logs -f api` acompanha. As migrações rodam no boot.
+- `docker compose up -d --build && docker compose restart gateway` sobe ou atualiza (o restart faz o Caddy reler o `deploy/Caddyfile`). `docker compose logs -f api` acompanha. As migrações rodam no boot.
 - `./scripts/backup.sh` copia o banco para `backups/` com a API no ar.
 
 Repositório (uma vez por clone):

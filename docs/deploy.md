@@ -168,9 +168,10 @@ Instalação anterior ao MCP: rode `./scripts/setup.sh` de novo (ele só cria o 
 ```sh
 git pull
 docker compose up -d --build
+docker compose restart gateway
 ```
 
-As migrações do banco rodam no boot da API. O `.env` e o volume do banco não são tocados.
+O `restart gateway` faz o Caddy ler o `deploy/Caddyfile` de novo: ele roda sem API de administração, então não recarrega sozinho, e o Compose não recria o container quando só esse arquivo mudou. Sem isso, uma atualização que mexe em rotas ou limites (o `/mcp`, o upload de vídeo) fica sem efeito. As migrações do banco rodam no boot da API. O `.env` e o volume do banco não são tocados.
 
 ## Backup
 

@@ -452,6 +452,10 @@ fi
 
 step "Subindo os containers"
 docker compose up -d --build
+# The gateway runs with the Caddy admin API off, so it never rereads deploy/Caddyfile on its
+# own, and compose does not recreate it when only that file changed. Restart it so an update
+# that touches the Caddyfile (new routes, upload limits) takes effect.
+docker compose restart gateway >/dev/null
 
 say "Esperando a API..."
 for _ in $(seq 1 60); do
