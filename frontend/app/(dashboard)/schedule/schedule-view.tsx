@@ -6,6 +6,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   ImageIcon,
+  PlayIcon,
   PlusIcon,
 } from "@/components/icons";
 import { Button, IconButton, Notice, PageHeader } from "@/components/ui";
@@ -60,14 +61,17 @@ function title(view: View, anchor: Date): string {
   return `${short(first)} – ${short(last)} de ${last.getFullYear()}`;
 }
 
-/** A small square picture. A file that is gone (pruned after publishing) leaves the tile. */
-function Thumb({ src, size }: { src: string | null; size: string }) {
+/** A small square picture. A file that is gone (pruned after publishing) leaves the tile.
+ * A reel has no picture here (a video would be downloaded for each tile): a play mark. */
+function Thumb({ src, size, reel = false }: { src: string | null; size: string; reel?: boolean }) {
   const [failed, setFailed] = useState(false);
   return (
     <span
-      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-md bg-surface-2 text-muted ${size}`}
+      className={`relative grid shrink-0 place-items-center overflow-hidden rounded-md ${
+        reel ? "bg-accent-soft text-accent" : "bg-surface-2 text-muted"
+      } ${size}`}
     >
-      <ImageIcon size={14} />
+      {reel ? <PlayIcon size={14} /> : <ImageIcon size={14} />}
       {src && !failed ? (
         // Our own files or Instagram's CDN: already sized, nothing for next/image to do.
         // eslint-disable-next-line @next/next/no-img-element
@@ -128,6 +132,12 @@ function ItemChip({
   const post = item.post;
   const status = statusOf(post.status);
   const first = post.media[0];
+  const reel = post.kind === "REELS";
+  const kindLabel = reel
+    ? t.reel
+    : post.kind === "CAROUSEL"
+      ? t.carousel(post.media.length)
+      : t.image;
   return (
     <button
       type="button"
@@ -139,12 +149,12 @@ function ItemChip({
       }}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(post)}
-      title={`${time} · ${status.label}`}
+      title={`${time} · ${status.label} · ${kindLabel}`}
       className={`${base} border border-line bg-surface hover:border-accent ${
         post.editable ? "cursor-grab active:cursor-grabbing" : ""
       }`}
     >
-      <Thumb src={first ? mediaUrl(first.id) : null} size={thumbSize} />
+      <Thumb src={first && !reel ? mediaUrl(first.id) : null} size={thumbSize} reel={reel} />
       <span className="w-full min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${DOT[status.tone]}`} />
@@ -153,12 +163,14 @@ function ItemChip({
         {roomy ? (
           <>
             <span className="block text-muted">
-              {status.label} · {post.kind === "CAROUSEL" ? t.carousel(post.media.length) : t.image}
+              {status.label} · {kindLabel}
             </span>
             <span className="mt-0.5 line-clamp-2 break-words">{post.caption || t.noCaption}</span>
           </>
         ) : (
-          <span className="sr-only">{status.label}</span>
+          <span className="sr-only">
+            {status.label} · {kindLabel}
+          </span>
         )}
       </span>
     </button>
@@ -170,7 +182,7 @@ const noop = () => () => {};
 
 /** The calendar depends on "today" and the browser's time zone, which the server (UTC in
  * Docker) does not share: it is drawn in the browser only, to keep hydration exact. */
-export function ScheduleView() {
+export function ScheduleView({ videoUploads }: { videoUploads: boolean }) {
   const inBrowser = useSyncExternalStore(noop, () => true, () => false);
   if (!inBrowser) {
     return (
@@ -180,10 +192,10 @@ export function ScheduleView() {
       </div>
     );
   }
-  return <Schedule />;
+  return <Schedule videoUploads={videoUploads} />;
 }
 
-function Schedule() {
+function Schedule({ videoUploads }: { videoUploads: boolean }) {
   const [view, setView] = useState<View>("month");
   const [anchor, setAnchor] = useState(() => new Date());
   const [editing, setEditing] = useState<EditorTarget | null>(null);
@@ -403,6 +415,7 @@ function Schedule() {
         <PostEditor
           key={editing.mode === "new" ? `new-${editing.day}` : `edit-${editing.post.id}`}
           target={editing}
+          videoUploads={videoUploads}
           onClose={() => setEditing(null)}
           onDone={async (text) => {
             setEditing(null);

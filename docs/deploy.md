@@ -60,15 +60,22 @@ No seu proxy, mande o domínio inteiro para `http://127.0.0.1:8080`, mantendo o 
 server {
     server_name insta.seudominio.com;
     # (seu bloco listen 443 ssl e certificados de sempre)
-    client_max_body_size 1m;
+    # O vídeo de um reel chega a 300 MB. O gateway já limita cada rota (1 MB no geral, 9 MB
+    # na imagem, 320 MB no vídeo); aqui basta não barrar antes.
+    client_max_body_size 320m;
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # Repassa o upload enquanto chega, em vez de guardar o vídeo inteiro num arquivo
+        # temporário antes.
+        proxy_request_buffering off;
     }
 }
 ```
+
+Outro proxy: confira o limite de corpo de requisição dele (o Traefik não limita por padrão; o Caddy também não) e deixe passar pelo menos 320 MB em `/api/bff/api/v1/schedule/videos`.
 
 ```caddyfile
 # Caddy
@@ -96,6 +103,8 @@ Para testar sem servidor. Um container da Cloudflare abre um túnel e dá um end
 
 O script espera o túnel subir, lê o endereço e já mostra as URLs para a Meta. Limitações: o endereço **muda a cada reinício** do container do túnel (aí é preciso atualizar o webhook e as URLs legais no app da Meta), e o computador precisa ficar ligado. Para uso diário, prefira um dos outros modos.
 
+Nos dois modos com Cloudflare (`tunnel` e `cloudflare`) o tráfego passa pela rede da Cloudflare, que limita o corpo de uma requisição a 100 MB nos planos Free e Pro **(verificar)**. Vídeo de reel maior que isso não chega ao painel por esse endereço. Para enviar vídeos grandes, abra o painel pelo endereço local (`http://localhost:8080`) ou use o modo `domain` ou `proxy`.
+
 ### cloudflare: túnel fixo
 
 Igual ao anterior, mas com um hostname fixo no seu domínio, sem abrir portas. Precisa de uma conta na Cloudflare com o domínio lá.
@@ -119,6 +128,8 @@ A API e o gateway rodam no seu servidor (como no modo `domain`), e o painel vai 
    - `API_ADMIN_TOKEN` e `SESSION_SECRET`: os mesmos do `.env`
    - `ADMIN_PASSWORD_HASH`: o do `.env`, **sem** as aspas simples
 4. Deploy. O painel fica no endereço da Vercel.
+
+Limitação: uma função da Vercel aceita só alguns MB de corpo por requisição (4,5 MB na documentação da Vercel **(verificar)**). O vídeo de um reel não passa, então na Vercel o envio de vídeo fica desligado no editor (o BFF também recusa a rota com 413). Para agendar reels, rode o painel em Docker. Imagens grandes podem esbarrar no mesmo limite; o painel comprime antes de enviar.
 
 ## Depois de instalado
 

@@ -36,14 +36,29 @@ O sincronizador (`app/insights.py`) só lê da Meta e grava em `insight_*`. A p�
 A API do Instagram não agenda: publicar é criar um contêiner (a Meta baixa a mídia de uma URL pública) e depois chamar `media_publish`. O loop `publisher` (`app/publisher.py`, a cada `PUBLISHER_INTERVAL_SECONDS` e acordado pelas rotas) faz isso quando chega `scheduled_at`, um post por vez:
 
 1. Confere a cota (`content_publishing_limit`; carrossel conta como um). Cheia: tenta de novo em 1 h.
-2. Abre a janela pública das imagens (`media_asset.public_until`, 1 h) e cria o contêiner (no carrossel, um por imagem e depois o do carrossel). Contêiner não aparece no perfil, então criar de novo é seguro; falha de rede aqui volta para a fila (2 min, até 5 tentativas).
-3. Espera o contêiner ficar `FINISHED`. `ERROR` ou `EXPIRED` viram `FAILED` com o motivo da Meta.
+2. Abre a janela pública da mídia (`media_asset.public_until`, 1 h, renovada a cada passada) e cria o contêiner (no carrossel, um por imagem e depois o do carrossel; no reel, um só com `media_type=REELS`). Contêiner não aparece no perfil, então criar de novo é seguro; falha de rede aqui volta para a fila (2 min, até 5 tentativas).
+3. Espera o contêiner ficar `FINISHED`. Imagem: algumas leituras rápidas na mesma passada e, se ainda não terminou, volta para a fila em 30 s. Vídeo: uma leitura por passada e volta para a fila em 1 min (`CONTAINER_STATUS_INTERVAL`), sem prender o loop: os outros posts saem enquanto isso. Essas voltas não contam como tentativa. Contêiner que passa de 30 min (`PROCESSING_MAX`) sem terminar vira `FAILED`. `ERROR` ou `EXPIRED` viram `FAILED` com o motivo da Meta.
 4. Grava `publish_started_at` **antes** de chamar `media_publish`. Resposta ambígua (timeout, 5xx, 2xx sem id) vira `UNCONFIRMED` e nunca é repetida sozinha: post duplicado no perfil é pior que post atrasado. Um processo que morre depois desse ponto deixa o post `UNCONFIRMED` na volta (`recover_stale`).
 5. Publicado: guarda o id e o permalink, fecha a janela pública.
 
-Post nunca tentado cujo horário passou há mais de `SCHEDULE_GRACE_MINUTES` (o painel estava desligado) vira `MISSED` e espera alguém escolher outro horário, em vez de sair horas depois. A manutenção apaga uploads que nunca entraram num post (24 h) e as imagens de posts publicados há 7 dias.
+Post nunca tentado cujo horário passou há mais de `SCHEDULE_GRACE_MINUTES` (o painel estava desligado) vira `MISSED` e espera alguém escolher outro horário, em vez de sair horas depois. A manutenção apaga uploads que nunca entraram num post (24 h), as imagens e os vídeos de posts publicados há 7 dias e os `.part` de uploads interrompidos (24 h).
 
-Publicar pede `instagram_business_content_publish` e `PUBLIC_URL`. Fase 1: foto e carrossel de fotos. Reels, stories e vídeo no carrossel ficam para depois (vídeo pede upload em partes e espera de processamento).
+Publicar pede `instagram_business_content_publish` e `PUBLIC_URL`. Formatos: foto, carrossel de fotos e reel (desde 2026-12-08). Stories e vídeo no carrossel ficam para depois; o código já separa tipo de mídia (`media_asset.content_type`) de formato (`scheduled_post.kind`) para eles entrarem pelo mesmo caminho.
+
+### Reels
+
+A Meta baixa o vídeo da nossa URL pública (`PUBLIC_URL` + `/media/<token>.mp4` ou `.mov`), o mesmo caminho das imagens. O upload resumível direto para a Meta (`rupload.facebook.com`) não foi usado: a documentação diz que vale só para apps com Facebook Login, e este projeto usa Instagram Login.
+
+**Upload em fluxo, de ponta a ponta.** Um vídeo pode ter 300 MB, e os containers têm 384 MB de memória e um `/tmp` de 16 MB. Então nada guarda o arquivo inteiro:
+
+- navegador: o painel manda o arquivo como está (`XMLHttpRequest`, para ter progresso), sem converter;
+- gateway: `request_body` de 320 MB só em `/api/bff/api/v1/schedule/videos`; o Caddy repassa o corpo em fluxo;
+- painel (BFF): repassa `req.body` para a API com `duplex: 'half'`, contando os bytes e cortando acima de 300 MB, com timeout de 30 min só nessa rota. O `proxy.ts` deixa essa rota fora do `matcher`: o Next copia para a memória o corpo de toda requisição que passa pelo proxy e corta em 10 MB (`proxyClientMaxBodySize`). O BFF confere sessão e origem do mesmo jeito;
+- API: `POST /api/v1/schedule/videos` lê `request.stream()` e grava em `MEDIA_DIR/<token>.part` em blocos de 1 MB, numa thread. Sem `UploadFile`/multipart, que guarda em arquivo temporário no `/tmp`. Os primeiros 64 bytes já decidem se é MP4/MOV (caixa `ftyp`), e o limite de tamanho é checado a cada bloco: um arquivo errado ou grande demais para ali, e o `.part` é apagado.
+
+**Conferência sem decodificar.** Com o arquivo no disco, a API lê só os cabeçalhos das caixas: `moov/mvhd` (duração) e, na trilha de vídeo (`hdlr` = `vide`), `tkhd` (largura e altura, giradas quando a matriz indica 90°, como nos vídeos de celular). Aplica os limites `REEL_*` de `meta/limits.py`: 3 s a 15 min, até 300 MB, até 1920 px de largura, proporção de 0,01:1 a 10:1. Codec (H.264 ou HEVC), taxa de bits (25 Mbps) e quadros por segundo (23 a 60) ficam com a Meta, que recusa o contêiner com o motivo. A Meta pede o `moov` no começo do arquivo; a API não exige, porque câmeras de celular gravam no fim e a Meta baixa o arquivo inteiro antes de processar **(verificar com a conta real)**.
+
+**Campos.** `media_type=REELS`, `video_url`, `caption`, `share_to_feed` (padrão `true`) e `thumb_offset` (quadro da capa, em ms) quando escolhido. `cover_url` (capa como imagem separada) não foi feito: pediria um segundo upload em 9:16, fora da regra de proporção das fotos.
 
 ## Concorrência (opcional)
 

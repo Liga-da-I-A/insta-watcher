@@ -42,3 +42,18 @@ IMAGE_MAX_RATIO = 1.91
 # Quick replies: the tappable options under a message. Text only, they vanish after a tap.
 QUICK_REPLY_MAX = 13
 QUICK_REPLY_TITLE_MAX_CHARS = 20
+
+# Reels (IG User Media reference, "Reel Specifications"). Checked without decoding: size,
+# container, duration and the frame size read from the MP4/MOV headers. Codec, bitrate and frame
+# rate (H.264 or HEVC, 25 Mbps, 23-60 fps) are left to Meta, which refuses the container.
+REEL_MAX_BYTES = 300 * 1024 * 1024
+REEL_MIN_DURATION = timedelta(seconds=3)
+REEL_MAX_DURATION = timedelta(minutes=15)
+# "Maximum columns (horizontal pixels): 1920".
+REEL_MAX_WIDTH = 1920
+# Accepted from 0.01:1 to 10:1; 9:16 fills the screen without crop or bars.
+REEL_MIN_RATIO = 0.01
+REEL_MAX_RATIO = 10.0
+REEL_RECOMMENDED_RATIO = 9 / 16
+# Meta suggests reading a container's status about once a minute.
+CONTAINER_STATUS_INTERVAL = timedelta(minutes=1)

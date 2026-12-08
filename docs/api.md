@@ -9,7 +9,7 @@ Base: o endereço público da instalação (`PUBLIC_URL`). As rotas públicas pa
 | `GET /webhook` | Desafio da Meta. Responde o `hub.challenge` se `hub.verify_token` for válido, senão 403 |
 | `POST /webhook` | Recebe eventos. Valida `X-Hub-Signature-256` sobre o corpo bruto. 200 depois de gravar, 401 se a assinatura falhar, 400 se o JSON for inválido, 413 acima de `WEBHOOK_MAX_BODY_BYTES` |
 | `GET /health` | `{"status":"ok"}` ou 503. Não expõe versão, contagens nem detalhes |
-| `GET /media/{token}.jpg` | Imagem de um post da Agenda, para a Meta baixar. Só responde enquanto o post está sendo publicado (janela de 1 h) e só pelo token aleatório do arquivo. Fora disso, 404 |
+| `GET /media/{token}.jpg`, `.mp4`, `.mov` | Imagem ou vídeo de um post da Agenda, para a Meta baixar. Só responde enquanto o post está sendo publicado (janela de 1 h, renovada enquanto a Meta processa um vídeo), só pelo token aleatório do arquivo e com a extensão certa. Lido do disco em fluxo, aceita `Range`. Fora disso, 404 |
 | `GET /privacy`, `GET /terms`, `GET /data-deletion` | Páginas exigidas pela Meta para o modo Live. HTML estático, sem script. Contato vem de `LEGAL_CONTACT_EMAIL`. Sem ele, 404 |
 
 As páginas de privacidade, termos e exclusão de dados são servidas pela API, porque a Meta exige as três para publicar o app e elas precisam funcionar mesmo com o painel fora do ar. São um modelo: adapte o texto à sua situação.
@@ -89,10 +89,11 @@ Quem publica é o loop `publisher` (`docs/architecture.md`, seção Agenda); as 
 | Rota | Função |
 |---|---|
 | `POST /schedule/media` | Corpo = o JPEG bruto (`Content-Type: image/jpeg`, até 8 MB). Confere marcadores, tamanho (320 px de largura no mínimo) e proporção (4:5 a 1,91:1), tira EXIF, XMP e IPTC e guarda em `MEDIA_DIR`. 415 com outro tipo, 413 acima de 8 MB, 422 com o motivo |
-| `GET /schedule/media/{id}/file` | A imagem, para o painel |
+| `POST /schedule/videos` | Corpo = o arquivo MP4 ou MOV bruto (`Content-Type` `video/mp4`, `video/quicktime` ou `application/octet-stream`; o tipo real vem do arquivo). Gravado em `MEDIA_DIR` enquanto chega, sem passar pela memória nem pelo `/tmp`. 413 assim que passa de 300 MB (ou se o `Content-Length` já diz isso), 422 se os primeiros bytes não são MP4/MOV, e 422 com o motivo depois de ler os cabeçalhos: duração de 3 s a 15 min, até 1920 px de largura, proporção de 0,01:1 a 10:1, trilha de vídeo presente. Devolve `kind: "VIDEO"`, `width`, `height` (já girados) e `duration_ms` |
+| `GET /schedule/media/{id}/file` | A imagem ou o vídeo, para o painel. Aceita `Range` (o BFF repassa só nessa rota) |
 | `GET /schedule/posts?start=&end=` | Posts agendados e publicados no intervalo (até 62 dias, datas com fuso), os posts do perfil que não vieram da Agenda (cache de insights) e `can_publish` (há `PUBLIC_URL`) |
-| `POST /schedule/posts` | Cria: `kind` (`IMAGE` ou `CAROUSEL`), `caption` (até 2.200 caracteres, 30 hashtags, 20 menções), `scheduled_at` (com fuso; até 5 min no passado vale como "agora") e `media_ids` na ordem |
-| `PATCH /schedule/posts/{id}` | Edita ou move. Só `SCHEDULED`, `FAILED` e `MISSED`; volta para `SCHEDULED` e zera as tentativas. 409 nos outros estados |
+| `POST /schedule/posts` | Cria: `kind` (`IMAGE`, `CAROUSEL` ou `REELS`), `caption` (até 2.200 caracteres, 30 hashtags, 20 menções), `scheduled_at` (com fuso; até 5 min no passado vale como "agora") e `media_ids` na ordem. Foto e carrossel levam só imagens; reel leva um vídeo. Só no reel: `share_to_feed` (padrão `true`) e `thumb_offset_ms` (quadro da capa; 422 se passa do fim do vídeo) |
+| `PATCH /schedule/posts/{id}` | Edita ou move, inclusive o formato. Só `SCHEDULED`, `FAILED` e `MISSED`; volta para `SCHEDULED` e zera as tentativas. 409 nos outros estados. `thumb_offset_ms` ausente não muda; `null` volta ao primeiro quadro |
 | `DELETE /schedule/posts/{id}` | Tira da agenda. Não mexe no Instagram. 409 durante a publicação |
 | `POST /schedule/posts/{id}/publish-now` | Publica já. Num post `UNCONFIRMED` exige `accept_duplicate_risk: true` |
 | `POST /schedule/posts/{id}/verify` | Para `UNCONFIRMED`: procura entre os 10 últimos posts do perfil um com a mesma legenda, publicado depois da tentativa. Achou: vira `PUBLISHED` |

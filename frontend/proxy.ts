@@ -12,6 +12,8 @@ function contentSecurityPolicy(nonce: string): string {
     `style-src 'self' 'nonce-${nonce}'`,
     // Post thumbnails in the campaign builder come from Instagram's CDN, and nothing else.
     "img-src 'self' data: blob: https://*.cdninstagram.com https://*.fbcdn.net",
+    // A reel's video: our own files, and the local copy (blob:) previewed before the upload.
+    "media-src 'self' blob:",
     "font-src 'self'",
     "connect-src 'self'",
     "object-src 'none'",
@@ -53,6 +55,9 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// The video upload is left out: for every request the proxy sees, Next copies the body into
+// memory before the route runs, and cuts it at 10 MB (proxyClientMaxBodySize). The BFF route
+// checks the session and the origin itself, so the gate is not lost.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/bff/api/v1/schedule/videos).*)"],
 };

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
-import { proxy } from "@/proxy";
+import { config, proxy } from "@/proxy";
 import { SESSION_COOKIE, createSessionToken } from "@/lib/session";
 import { setupTestEnv } from "./setup";
 
@@ -56,6 +56,15 @@ describe("proxy", () => {
     expect(first).toContain("form-action 'self'");
     expect(first).not.toContain("unsafe-eval");
     expect(first).not.toContain("unsafe-inline");
+    expect(first).toContain("media-src 'self' blob:");
+  });
+
+  it("leaves the video upload out of its matcher, so Next does not buffer its body", () => {
+    const matcher = new RegExp(`^${config.matcher[0]}$`);
+    expect(matcher.test("/api/bff/api/v1/schedule/videos")).toBe(false);
+    expect(matcher.test("/api/bff/api/v1/schedule/media")).toBe(true);
+    expect(matcher.test("/api/bff/api/v1/schedule/media/3/file")).toBe(true);
+    expect(matcher.test("/schedule")).toBe(true);
   });
 
   it("allows images only from self and Instagram's CDN", async () => {

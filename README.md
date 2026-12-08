@@ -16,7 +16,7 @@ Uma instalação atende uma conta profissional do Instagram (Criador ou Comercia
 - **Chat**: caixa de entrada, fluxos com botões de resposta rápida, mensagens de acompanhamento dentro da janela de 24h, etiquetas, e o modo humano (a automação sai de cena quando você responde).
 - **Respostas com I.A.** (opcional): responde o que nenhum fluxo pegou, com a sua base de conhecimento, e passa para você quando não sabe.
 - **Insights**: alcance, formatos, horários, público e o que fazer em seguida.
-- **Agenda**: calendário de posts (foto e carrossel) com legenda, data e hora; arraste para mudar o dia. Precisa de endereço público, porque a Meta baixa as imagens do seu servidor.
+- **Agenda**: calendário de posts (foto, carrossel e reel) com legenda, data e hora; arraste para mudar o dia. Reel com vídeo de até 300 MB, prévia tocando e escolha da capa. Precisa de endereço público, porque a Meta baixa as imagens e os vídeos do seu servidor.
 - **Concorrência** (opcional): coleta perfis públicos, classifica os posts em massa e escreve um relatório com ideias de conteúdo.
 
 ## Instalar

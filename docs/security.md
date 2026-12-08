@@ -45,7 +45,7 @@ P0 antes do primeiro uso real. P1 antes de publicar o repositório.
 - Assinatura não impede replay. A proteção contra replay é a idempotência (`UNIQUE(campaign_id, source_id)` e `postback_receipt.mid`).
 - Em falha de assinatura, registre só tamanho e presença do cabeçalho. Não grave pedaço do corpo, porque pode ter comentário de terceiros.
 - Rate limit no `/webhook` deve ser folgado. Bloquear a Meta por engano derruba a automação.
-- `/media/*` (imagens da Agenda para a Meta baixar) responde só com o token aleatório de 256 bits do arquivo e só durante a publicação. O nome do arquivo no disco é esse token, gerado pelo servidor: nunca vem de fora. O upload passa pelo painel com sessão; só essa rota aceita corpo de até 9 MB no gateway e 8 MB no BFF, que manda `image/jpeg` para a API em vez de repassar o tipo do navegador.
+- `/media/*` (imagens e vídeos da Agenda para a Meta baixar) responde só com o token aleatório de 256 bits do arquivo, com a extensão do tipo guardado, e só durante a publicação. O nome do arquivo no disco é esse token, gerado pelo servidor: nunca vem de fora. Os uploads passam pelo painel com sessão. Imagem: até 9 MB no gateway e 8 MB no BFF, que manda `image/jpeg` para a API em vez de repassar o tipo do navegador. Vídeo: só `/api/bff/api/v1/schedule/videos` aceita até 320 MB no gateway; o BFF repassa em fluxo com `application/octet-stream`, corta acima de 300 MB e confere sessão e origem (essa rota fica fora do `proxy.ts`, que copiaria o corpo para a memória); a API reconhece o tipo pelo próprio arquivo e para o upload nos primeiros bytes se não for MP4/MOV.
 
 ## 3. Superfície de admin
 
@@ -103,7 +103,7 @@ Comentário, username e ID de pessoa são dados pessoais. Quem hospeda é o cont
 - Política de privacidade e termos prontos como modelo para o projeto, que cada instância adapta.
 - Minimizar: não guardar o payload bruto além de 7 dias, não guardar IP em claro. IP com hash e sal continua sendo dado pseudonimizado, não anônimo.
 - Backups e exportações seguem a mesma retenção.
-- Imagens da Agenda podem mostrar pessoas. Saem do disco 7 dias depois de publicadas (as que nunca entraram num post, em 24 h), e o upload perde os metadados (EXIF com GPS, XMP, IPTC) no navegador e de novo na API.
+- Imagens e vídeos da Agenda podem mostrar pessoas. Saem do disco 7 dias depois de publicados (os que nunca entraram num post, e os `.part` de uploads interrompidos, em 24 h). A imagem perde os metadados (EXIF com GPS, XMP, IPTC) no navegador e de novo na API. O vídeo vai como está: os metadados do arquivo (que podem ter a localização da gravação) não são tirados, porque isso pediria reescrever o MP4.
 
 ## 8. Entrada e saída
 

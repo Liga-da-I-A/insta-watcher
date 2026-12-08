@@ -44,10 +44,14 @@ Engajamento é interações por conta alcançada, por post, sempre como mediana.
 
 ### Agenda (`/schedule`)
 
-Calendário de posts, em mês ou semana, no fuso do navegador. Cada dia mostra os posts agendados (com a cor do estado) e os que saíram fora da agenda, lidos do cache de insights. O **+** de cada dia abre um post novo nessa data; arrastar um post agendado para outro dia muda a data e mantém o horário.
+Calendário de posts, em mês ou semana, no fuso do navegador. Cada dia mostra os posts agendados (com a cor do estado; reel com a marca de play no lugar da miniatura) e os que saíram fora da agenda, lidos do cache de insights. O **+** de cada dia abre um post novo nessa data; arrastar um post agendado para outro dia muda a data e mantém o horário.
 
-- **Editor**: imagens (uma vira foto; de 2 a 10 viram carrossel, na ordem escolhida, com setas para reordenar), legenda com contagem de caracteres, hashtags e menções, data e hora, e uma prévia no estilo do feed. O navegador converte qualquer imagem para JPEG, corta no centro o que estiver fora de 4:5 a 1,91:1, limita a 1440 px de largura e tira os metadados (EXIF com GPS) antes de enviar.
+- **Editor**: formato no topo (Foto, Carrossel ou Reel), legenda com contagem de caracteres, hashtags e menções, data e hora, e a prévia.
+  - **Foto e Carrossel**: imagens (uma vira foto; de 2 a 10 viram carrossel, na ordem escolhida, com setas para reordenar; escolher mais de uma passa para Carrossel sozinho) e prévia no estilo do feed. O navegador converte qualquer imagem para JPEG, corta no centro o que estiver fora de 4:5 a 1,91:1, limita a 1440 px de largura e tira os metadados (EXIF com GPS) antes de enviar.
+  - **Reel**: um vídeo MP4 ou MOV, enviado como está, com barra de progresso. Antes de enviar, um `<video>` lê duração, tamanho e proporção e o painel recusa o que passa dos limites (3 s a 15 min, 300 MB, 1920 px de largura); fora de 9:16 só avisa. Se o navegador não abre o vídeo (HEVC em alguns sistemas), envia assim mesmo e a API confere. Depois: duração e resolução, **Mostrar também no feed** (`share_to_feed`), **Capa** (um controle deslizante escolhe o quadro, com miniatura) e a prévia vertical com o vídeo tocando e a legenda por cima. Feche o editor só depois do envio terminar.
+  - **Painel na Vercel**: o Reel aparece, mas o envio de vídeo fica desligado com um aviso. A função da Vercel não aceita um corpo desse tamanho; para reels, rode o painel em Docker.
 - **Ações**: Agendar ou Salvar, Publicar agora (com confirmação), Tirar da agenda. Post publicado é só leitura, com link para o Instagram: a API não edita nem apaga post publicado.
+- **Reel processando**: depois de criado o contêiner, o post volta a Agendado com o aviso de que a Meta está processando, e o painel confere a cada minuto, por até 30 minutos.
 - **Estados**: Agendado, Publicando, Publicado, Falhou, Perdeu o horário (o painel estava desligado; escolha outro horário) e Sem confirmação (a Meta não respondeu com clareza). Este último tem **Conferir no perfil**, que procura o post entre os últimos do perfil, e **Publicar mesmo assim**, que avisa do risco de post duplicado.
 - Sem `PUBLIC_URL`, a página avisa que nada será publicado.
 

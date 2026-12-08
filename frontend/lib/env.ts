@@ -53,3 +53,8 @@ export function sessionSecret(): string {
   if (secret.length < 32) throw new ConfigError("SESSION_SECRET must have at least 32 characters");
   return secret;
 }
+
+/** Running as a Vercel function (Vercel sets VERCEL=1). Its body limit rules out video upload. */
+export function onVercel(): boolean {
+  return Boolean(process.env.VERCEL);
+}
