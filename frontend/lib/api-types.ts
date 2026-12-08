@@ -818,6 +818,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedule/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Video
+         * @description The raw MP4 or MOV file as the body, for a reel. Streamed to the data volume while it
+         *     arrives (never held in memory or spooled to /tmp) and refused as soon as it passes 300 MB
+         *     or its first bytes are not an MP4/MOV container. Then the box headers are read for the
+         *     duration and the frame size; nothing is decoded.
+         */
+        post: operations["upload_video_api_v1_schedule_videos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/schedule/media/{media_id}/file": {
         parameters: {
             query?: never;
@@ -825,7 +848,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Media File */
+        /**
+         * Media File
+         * @description The file for the dashboard. Streamed from disk, with Range support so a video can be
+         *     sought without downloading all of it.
+         */
         get: operations["media_file_api_v1_schedule_media__media_id__file_get"];
         put?: never;
         post?: never;
@@ -2003,12 +2030,26 @@ export interface components {
         MediaOut: {
             /** Id */
             id: number;
-            /** Width */
+            /**
+             * Kind
+             * @default IMAGE
+             * @enum {string}
+             */
+            kind: "IMAGE" | "VIDEO";
+            /**
+             * Width
+             * @description as shown (a rotated phone video is already turned)
+             */
             width: number;
             /** Height */
             height: number;
             /** Size Bytes */
             size_bytes: number;
+            /**
+             * Duration Ms
+             * @description videos only
+             */
+            duration_ms?: number | null;
         };
         /** OAuthExchangeIn */
         OAuthExchangeIn: {
@@ -2104,7 +2145,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "IMAGE" | "CAROUSEL";
+            kind: "IMAGE" | "CAROUSEL" | "REELS";
             /**
              * Caption
              * @default
@@ -2117,6 +2158,16 @@ export interface components {
             scheduled_at: string;
             /** Media Ids */
             media_ids: number[];
+            /**
+             * Share To Feed
+             * @default true
+             */
+            share_to_feed: boolean;
+            /**
+             * Thumb Offset Ms
+             * @description frame used as the cover, in ms from the start
+             */
+            thumb_offset_ms?: number | null;
         };
         /** PostOut */
         PostOut: {
@@ -2138,13 +2189,17 @@ export interface components {
         /** PostPatch */
         PostPatch: {
             /** Kind */
-            kind?: ("IMAGE" | "CAROUSEL") | null;
+            kind?: ("IMAGE" | "CAROUSEL" | "REELS") | null;
             /** Caption */
             caption?: string | null;
             /** Scheduled At */
             scheduled_at?: string | null;
             /** Media Ids */
             media_ids?: number[] | null;
+            /** Share To Feed */
+            share_to_feed?: boolean | null;
+            /** Thumb Offset Ms */
+            thumb_offset_ms?: number | null;
         };
         /** PublishNowIn */
         PublishNowIn: {
@@ -2279,6 +2334,10 @@ export interface components {
             media: components["schemas"]["MediaOut"][];
             /** Editable */
             editable: boolean;
+            /** Share To Feed */
+            share_to_feed: boolean;
+            /** Thumb Offset Ms */
+            thumb_offset_ms: number | null;
         };
         /** StatusAccount */
         StatusAccount: {
@@ -4160,6 +4219,37 @@ export interface operations {
         };
     };
     upload_media_api_v1_schedule_media_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_video_api_v1_schedule_videos_post: {
         parameters: {
             query?: never;
             header?: {

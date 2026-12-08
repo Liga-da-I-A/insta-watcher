@@ -1,7 +1,14 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/bff/[...path]/route";
-import { MAX_BODY_BYTES, UPLOAD_MAX_BYTES } from "@/lib/bff";
+import {
+  MAX_BODY_BYTES,
+  MEDIA_TIMEOUT_MS,
+  UPLOAD_MAX_BYTES,
+  VIDEO_UPLOAD_MAX_BYTES,
+  bodyRules,
+  capStream,
+} from "@/lib/bff";
 import { SESSION_COOKIE, createSessionToken } from "@/lib/session";
 import { API_TOKEN, setupTestEnv } from "./setup";
 
@@ -152,5 +159,113 @@ describe("BFF route", () => {
       body: new Uint8Array(UPLOAD_MAX_BYTES + 1),
     });
     expect(huge.status).toBe(413);
+  });
+
+  describe("video upload", () => {
+    const videoHeaders = { origin: `https://${HOST}`, "content-type": "video/quicktime" };
+
+    it("streams the body upstream instead of reading it first", async () => {
+      let received = 0;
+      fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+        // A stream, not a buffer: the route never held the whole file.
+        expect(init.body).toBeInstanceOf(ReadableStream);
+        const reader = (init.body as ReadableStream<Uint8Array>).getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          received += value.byteLength;
+        }
+        return Response.json({ id: 7, kind: "VIDEO" }, { status: 201 });
+      });
+      const response = await call(POST, "api/v1/schedule/videos", {
+        method: "POST",
+        headers: videoHeaders,
+        body: new Uint8Array(3 * 1024 * 1024),
+      });
+      expect(response.status).toBe(201);
+      expect(received).toBe(3 * 1024 * 1024);
+      const init = fetchMock.mock.calls[0]![1] as RequestInit & { duplex?: string };
+      expect(init.duplex).toBe("half");
+      // The browser's type is not trusted: the API reads the container itself.
+      expect(new Headers(init.headers).get("content-type")).toBe("application/octet-stream");
+      expect(bodyRules("/api/v1/schedule/videos").timeoutMs).toBe(MEDIA_TIMEOUT_MS);
+    });
+
+    it("refuses a declared size over 300 MB before reaching the backend", async () => {
+      const response = await call(POST, "api/v1/schedule/videos", {
+        method: "POST",
+        headers: { ...videoHeaders, "content-length": String(VIDEO_UPLOAD_MAX_BYTES + 1) },
+        body: new Uint8Array(10),
+      });
+      expect(response.status).toBe(413);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("is refused on Vercel, where a function cannot take the body", async () => {
+      process.env.VERCEL = "1";
+      try {
+        const response = await call(POST, "api/v1/schedule/videos", {
+          method: "POST",
+          headers: videoHeaders,
+          body: new Uint8Array(10),
+        });
+        expect(response.status).toBe(413);
+        expect((await response.json()).error.message).toContain("Vercel");
+        expect(fetchMock).not.toHaveBeenCalled();
+      } finally {
+        delete process.env.VERCEL;
+      }
+    });
+  });
+
+  it("forwards Range only for media files, and passes the partial answer back", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array(100), {
+        status: 206,
+        headers: {
+          "content-type": "video/mp4",
+          "content-range": "bytes 0-99/5000",
+          "accept-ranges": "bytes",
+          "content-length": "100",
+        },
+      }),
+    );
+    const media = await call(GET, "api/v1/schedule/media/3/file", {
+      headers: { range: "bytes=0-99" },
+    });
+    expect(media.status).toBe(206);
+    expect(media.headers.get("content-range")).toBe("bytes 0-99/5000");
+    expect(media.headers.get("content-type")).toBe("video/mp4");
+    expect(new Headers(fetchMock.mock.calls[0]![1].headers).get("range")).toBe("bytes=0-99");
+
+    await call(GET, "api/v1/campaigns", { headers: { range: "bytes=0-99" } });
+    expect(new Headers(fetchMock.mock.calls[1]![1].headers).get("range")).toBeNull();
+  });
+});
+
+describe("capStream", () => {
+  function source(chunks: number, size: number, pulled: number[]) {
+    let i = 0;
+    return new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (i === chunks) return controller.close();
+        pulled.push(i++);
+        controller.enqueue(new Uint8Array(size));
+      },
+    });
+  }
+
+  it("passes a body under the limit untouched", async () => {
+    const { stream, exceeded } = capStream(source(4, 100, []), 400);
+    expect((await new Response(stream).arrayBuffer()).byteLength).toBe(400);
+    expect(exceeded()).toBe(false);
+  });
+
+  it("errors the stream as soon as it passes the limit", async () => {
+    const pulled: number[] = [];
+    const { stream, exceeded } = capStream(source(1000, 100, pulled), 250);
+    await expect(new Response(stream).arrayBuffer()).rejects.toThrow();
+    expect(exceeded()).toBe(true);
+    expect(pulled.length).toBeLessThan(10); // stopped near the limit, not after 1000 chunks
   });
 });

@@ -1,19 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
+  REEL_MAX_BYTES,
   byDay,
   captionStats,
+  clock,
   cropFor,
   dayKey,
   defaultTime,
   errorText,
   fromInputs,
+  isNineSixteen,
+  isVideoFile,
   monthGrid,
   moveToDay,
   postProblem,
   rangeFor,
   toInputs,
+  videoProblem,
   weekDays,
   type Calendar,
+  type VideoFacts,
 } from "@/lib/schedule";
 
 describe("calendar grid", () => {
@@ -73,9 +79,75 @@ describe("caption and post checks", () => {
     expect(postProblem("ok", 3, later, now)).toBeNull();
   });
 
+  it("checks the count against the chosen kind", () => {
+    const now = new Date(2026, 11, 5, 12);
+    const later = new Date(2026, 11, 6, 12).toISOString();
+    expect(postProblem("ok", 2, later, now, "IMAGE")).toBe("photoOne");
+    expect(postProblem("ok", 1, later, now, "CAROUSEL")).toBe("carouselFew");
+    expect(postProblem("ok", 0, later, now, "REELS")).toBe("noVideo");
+    expect(postProblem("ok", 1, later, now, "REELS")).toBeNull();
+    expect(postProblem("ok", 1, later, now, "IMAGE")).toBeNull();
+    expect(postProblem("ok", 2, later, now, "CAROUSEL")).toBeNull();
+  });
+
   it("translates the API's errors and keeps unknown ones", () => {
     expect(errorText("PUBLIC_URL is not set: Meta cannot fetch the media")).toContain("PUBLIC_URL");
     expect(errorText("Meta refused: something new")).toBe("Meta refused: something new");
+    expect(errorText("video larger than 300 MB")).toContain("300 MB");
+    expect(errorText("video shorter than 3 seconds")).toContain("3 segundos");
+    expect(errorText("video wider than 1920 px")).toContain("1080p");
+    expect(errorText("Meta did not finish processing the media in 30 minutes")).toContain("30 minutos");
+    expect(errorText("video upload is not available on Vercel")).toContain("Vercel");
+  });
+});
+
+describe("reel video rules", () => {
+  const good: VideoFacts = {
+    type: "video/mp4",
+    name: "reel.mp4",
+    sizeBytes: 50 * 1024 * 1024,
+    durationSec: 30,
+    width: 1080,
+    height: 1920,
+  };
+
+  it("accepts a regular vertical video", () => {
+    expect(videoProblem(good)).toBeNull();
+    expect(videoProblem({ ...good, type: "video/quicktime", name: "IMG_0001.MOV" })).toBeNull();
+  });
+
+  it("names the first rule a file breaks", () => {
+    expect(videoProblem({ ...good, type: "video/webm", name: "a.webm" })).toBe("videoType");
+    expect(videoProblem({ ...good, type: "image/gif", name: "a.gif" })).toBe("videoType");
+    expect(videoProblem({ ...good, sizeBytes: REEL_MAX_BYTES + 1 })).toBe("videoHeavy");
+    expect(videoProblem({ ...good, durationSec: 2.9 })).toBe("videoShort");
+    expect(videoProblem({ ...good, durationSec: 15 * 60 + 1 })).toBe("videoLong");
+    expect(videoProblem({ ...good, width: 2160, height: 3840 })).toBe("videoWide");
+    expect(videoProblem({ ...good, width: 1000, height: 1 })).toBe("videoRatio");
+  });
+
+  it("leaves duration and size to the API when the browser cannot open the file", () => {
+    expect(videoProblem({ ...good, durationSec: null, width: null, height: null })).toBeNull();
+  });
+
+  it("trusts the extension only when the browser gives no type", () => {
+    expect(isVideoFile("", "clip.MOV")).toBe(true);
+    expect(isVideoFile("", "clip.mkv")).toBe(false);
+    expect(isVideoFile("application/octet-stream", "clip.mp4")).toBe(false);
+  });
+
+  it("recognises 9:16 within a small margin", () => {
+    expect(isNineSixteen(1080, 1920)).toBe(true);
+    expect(isNineSixteen(720, 1280)).toBe(true);
+    expect(isNineSixteen(1080, 1350)).toBe(false);
+    expect(isNineSixteen(0, 0)).toBe(false);
+  });
+
+  it("formats a duration as m:ss", () => {
+    expect(clock(0)).toBe("0:00");
+    expect(clock(7_400)).toBe("0:07");
+    expect(clock(65_000)).toBe("1:05");
+    expect(clock(15 * 60_000)).toBe("15:00");
   });
 });
 
@@ -95,6 +167,7 @@ describe("byDay", () => {
     const post = (id: number, scheduled: string, status = "SCHEDULED", published: string | null = null) => ({
       id, kind: "IMAGE", caption: "", scheduled_at: scheduled, status, error: null, attempts: 0,
       permalink: null, published_at: published, media: [], editable: status === "SCHEDULED",
+      share_to_feed: true, thumb_offset_ms: null,
     });
     const calendar: Calendar = {
       can_publish: true,

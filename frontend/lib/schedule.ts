@@ -8,6 +8,8 @@ export type ScheduledPost = components["schemas"]["ScheduledPostOut"];
 export type PublishedPost = components["schemas"]["PublishedOut"];
 export type Calendar = components["schemas"]["CalendarOut"];
 export type View = "month" | "week";
+export type PostKind = "IMAGE" | "CAROUSEL" | "REELS";
+export type Media = components["schemas"]["MediaOut"];
 
 // Instagram's limits (backend: app/meta/limits.py).
 export const CAPTION_MAX = 2200;
@@ -19,6 +21,16 @@ export const RATIO_MIN = 4 / 5;
 export const RATIO_MAX = 1.91;
 export const WIDTH_MIN = 320;
 export const WIDTH_MAX = 1440;
+// Reels (backend: REEL_* in app/meta/limits.py).
+export const REEL_MAX_BYTES = 300 * 1024 * 1024;
+export const REEL_MIN_SECONDS = 3;
+export const REEL_MAX_SECONDS = 15 * 60;
+export const REEL_MAX_WIDTH = 1920;
+export const REEL_RATIO_MIN = 0.01;
+export const REEL_RATIO_MAX = 10;
+export const REEL_RATIO = 9 / 16;
+export const VIDEO_TYPES = ["video/mp4", "video/quicktime"];
+const VIDEO_EXTENSIONS = /\.(mp4|m4v|mov)$/i;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -154,16 +166,24 @@ export function captionStats(caption: string) {
   };
 }
 
-/** The first problem with the post as typed, or null. Mirrors the API's checks. */
+/** The first problem with the post as typed, or null. Mirrors the API's checks. Without a
+ * kind, the kind follows the count (one image is a photo, more a carousel). */
 export function postProblem(
   caption: string,
   mediaCount: number,
   scheduledAt: string | null,
   now: Date = new Date(),
+  kind?: PostKind,
 ): keyof typeof PROBLEMS | null {
   const stats = captionStats(caption);
-  if (mediaCount === 0) return "noMedia";
-  if (mediaCount > CAROUSEL_MAX) return "tooMany";
+  if (kind === "REELS") {
+    if (mediaCount !== 1) return "noVideo";
+  } else {
+    if (mediaCount === 0) return "noMedia";
+    if (mediaCount > CAROUSEL_MAX) return "tooMany";
+    if (kind === "IMAGE" && mediaCount > 1) return "photoOne";
+    if (kind === "CAROUSEL" && mediaCount < 2) return "carouselFew";
+  }
   if (stats.chars > CAPTION_MAX) return "captionLong";
   if (stats.hashtags > HASHTAG_MAX) return "hashtags";
   if (stats.mentions > MENTION_MAX) return "mentions";
@@ -175,6 +195,62 @@ export function postProblem(
 export const PROBLEMS = messages.schedule.problems;
 
 export const kindOf = (count: number): "IMAGE" | "CAROUSEL" => (count > 1 ? "CAROUSEL" : "IMAGE");
+
+// ---- reels ----------------------------------------------------------------------------------
+
+/** What the browser could read of a picked video. Duration and size are null when the browser
+ * cannot open it (HEVC on some systems): the API reads them from the file anyway. */
+export type VideoFacts = {
+  type: string;
+  name: string;
+  sizeBytes: number;
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+};
+
+export type VideoProblem =
+  | "videoType"
+  | "videoHeavy"
+  | "videoShort"
+  | "videoLong"
+  | "videoWide"
+  | "videoRatio";
+
+export function isVideoFile(type: string, name: string): boolean {
+  return VIDEO_TYPES.includes(type) || (!type && VIDEO_EXTENSIONS.test(name));
+}
+
+/** The first rule of a reel the file breaks, or null. Mirrors the API's checks. */
+export function videoProblem(v: VideoFacts): VideoProblem | null {
+  if (!isVideoFile(v.type, v.name)) return "videoType";
+  if (v.sizeBytes > REEL_MAX_BYTES) return "videoHeavy";
+  if (v.durationSec !== null) {
+    if (v.durationSec < REEL_MIN_SECONDS) return "videoShort";
+    if (v.durationSec > REEL_MAX_SECONDS) return "videoLong";
+  }
+  if (v.width && v.height) {
+    if (v.width > REEL_MAX_WIDTH) return "videoWide";
+    const ratio = v.width / v.height;
+    if (ratio < REEL_RATIO_MIN || ratio > REEL_RATIO_MAX) return "videoRatio";
+  }
+  return null;
+}
+
+/** 9:16 (within 2%), the shape that fills a phone screen. Other shapes are accepted, but
+ * Instagram crops or adds bars. */
+export function isNineSixteen(width: number, height: number): boolean {
+  if (!width || !height) return false;
+  return Math.abs(width / height / REEL_RATIO - 1) <= 0.02;
+}
+
+/** "0:07", "1:05", "12:30" from milliseconds. */
+export function clock(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${pad(total % 60)}`;
+}
+
+export const isVideo = (media: Media) => media.kind === "VIDEO";
 
 // ---- status ---------------------------------------------------------------------------------
 
@@ -202,6 +278,18 @@ const ERRORS: [RegExp, string][] = [
   [/scheduled time passed while the instance was off/, E.missed],
   [/interrupted while publishing|no clear answer from Meta|already published/, E.unconfirmed],
   [/Meta is still processing/, E.processing],
+  [/did not finish processing/, E.slowProcessing],
+  [/not available on Vercel/, E.vercelVideo],
+  [/video larger than/, E.videoHeavy],
+  [/not an MP4 or MOV/, E.videoType],
+  [/shorter than \d+ seconds/, E.videoShort],
+  [/longer than \d+ minutes/, E.videoLong],
+  [/wider than \d+ px/, E.videoWide],
+  [/video aspect ratio/, E.videoRatio],
+  [/movie header|damaged video|without a video track|could not read the video/, E.videoUnreadable],
+  [/after the end of the video/, E.coverAfterEnd],
+  [/exactly 1 video/, PROBLEMS.noVideo],
+  [/images only/, E.imagesOnly],
   [/permission|\(#10\)|code 10\b/i, E.permission],
   [/scheduled_at is in the past|choose a new date/, PROBLEMS.past],
   [/image larger than 8 MB/, E.tooBig],

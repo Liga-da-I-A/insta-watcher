@@ -3051,9 +3051,57 @@
         }
       }
     },
+    "/api/v1/schedule/videos": {
+      "post": {
+        "summary": "Upload Video",
+        "description": "The raw MP4 or MOV file as the body, for a reel. Streamed to the data volume while it\narrives (never held in memory or spooled to /tmp) and refused as soon as it passes 300 MB\nor its first bytes are not an MP4/MOV container. Then the box headers are read for the\nduration and the frame size; nothing is decoded.",
+        "operationId": "upload_video_api_v1_schedule_videos_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/schedule/media/{media_id}/file": {
       "get": {
         "summary": "Media File",
+        "description": "The file for the dashboard. Streamed from disk, with Range support so a video can be\nsought without downloading all of it.",
         "operationId": "media_file_api_v1_schedule_media__media_id__file_get",
         "parameters": [
           {
@@ -6767,9 +6815,19 @@
             "type": "integer",
             "title": "Id"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "IMAGE",
+              "VIDEO"
+            ],
+            "title": "Kind",
+            "default": "IMAGE"
+          },
           "width": {
             "type": "integer",
-            "title": "Width"
+            "title": "Width",
+            "description": "as shown (a rotated phone video is already turned)"
           },
           "height": {
             "type": "integer",
@@ -6778,6 +6836,18 @@
           "size_bytes": {
             "type": "integer",
             "title": "Size Bytes"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms",
+            "description": "videos only"
           }
         },
         "type": "object",
@@ -7024,7 +7094,8 @@
             "type": "string",
             "enum": [
               "IMAGE",
-              "CAROUSEL"
+              "CAROUSEL",
+              "REELS"
             ],
             "title": "Kind"
           },
@@ -7047,6 +7118,24 @@
             "maxItems": 10,
             "minItems": 1,
             "title": "Media Ids"
+          },
+          "share_to_feed": {
+            "type": "boolean",
+            "title": "Share To Feed",
+            "default": true
+          },
+          "thumb_offset_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumb Offset Ms",
+            "description": "frame used as the cover, in ms from the start"
           }
         },
         "additionalProperties": false,
@@ -7145,7 +7234,8 @@
                 "type": "string",
                 "enum": [
                   "IMAGE",
-                  "CAROUSEL"
+                  "CAROUSEL",
+                  "REELS"
                 ]
               },
               {
@@ -7193,6 +7283,29 @@
               }
             ],
             "title": "Media Ids"
+          },
+          "share_to_feed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share To Feed"
+          },
+          "thumb_offset_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumb Offset Ms"
           }
         },
         "additionalProperties": false,
@@ -7486,6 +7599,21 @@
           "editable": {
             "type": "boolean",
             "title": "Editable"
+          },
+          "share_to_feed": {
+            "type": "boolean",
+            "title": "Share To Feed"
+          },
+          "thumb_offset_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumb Offset Ms"
           }
         },
         "type": "object",
@@ -7500,7 +7628,9 @@
           "permalink",
           "published_at",
           "media",
-          "editable"
+          "editable",
+          "share_to_feed",
+          "thumb_offset_ms"
         ],
         "title": "ScheduledPostOut"
       },

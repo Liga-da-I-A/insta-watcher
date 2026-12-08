@@ -359,11 +359,12 @@ export const messages = {
     published: "Publicado fora da agenda",
     image: "Foto",
     carousel: (n: number) => `Carrossel · ${n}`,
+    reel: "Reel",
     noCaption: "Sem legenda",
     dragHint: "Arraste um post agendado para outro dia para mudar a data. O horário continua o mesmo.",
     zone: (zone: string) => `Horários no fuso deste computador (${zone}).`,
     cannotPublish:
-      "Este painel não tem endereço público (PUBLIC_URL). Os posts ficam na agenda, mas a Meta não consegue baixar as imagens e nada é publicado. Rode o setup com um domínio ou túnel.",
+      "Este painel não tem endereço público (PUBLIC_URL). Os posts ficam na agenda, mas a Meta não consegue baixar as imagens e os vídeos e nada é publicado. Rode o setup com um domínio ou túnel.",
     moved: "Post movido.",
     movePast: "Não dá para mover para um horário que já passou.",
     created: "Post agendado.",
@@ -377,6 +378,8 @@ export const messages = {
       newTitle: "Novo post",
       editTitle: "Editar post",
       viewTitle: "Post",
+      kind: "Formato",
+      kinds: { IMAGE: "Foto", CAROUSEL: "Carrossel", REELS: "Reel" } as Record<string, string>,
       media: "Imagens",
       mediaHint:
         "Uma imagem vira foto; de 2 a 10 viram carrossel, na ordem abaixo. Fotos fora de 4:5 a 1,91:1 são cortadas no centro.",
@@ -386,6 +389,29 @@ export const messages = {
       moveLeft: "Mover para a esquerda",
       moveRight: "Mover para a direita",
       remove: "Tirar imagem",
+      video: "Vídeo",
+      videoHint:
+        "Um vídeo MP4 ou MOV, de 3 segundos a 15 minutos, até 300 MB e no máximo 1920 px de largura. Vertical (9:16) ocupa a tela toda.",
+      addVideo: "Escolher vídeo",
+      replaceVideo: "Trocar vídeo",
+      removeVideo: "Tirar vídeo",
+      checkingVideo: "Conferindo o vídeo…",
+      uploading: (pct: number) => `Enviando o vídeo… ${pct}%`,
+      uploadingNote: "Deixe esta janela aberta até o envio terminar.",
+      videoInfo: (duration: string, width: number, height: number, mb: string) =>
+        `${duration} · ${width}×${height} · ${mb} MB`,
+      notNineSixteen:
+        "O vídeo não está em 9:16. O Instagram mostra assim mesmo, com corte ou faixas nas bordas.",
+      noBrowserPreview:
+        "Este navegador não consegue tocar o vídeo (pode ser HEVC), então a prévia fica sem imagem. A conferência do arquivo é feita no servidor.",
+      noVideoUploads:
+        "Com o painel na Vercel não dá para enviar vídeo: a função da Vercel aceita só alguns MB por pedido. Para agendar reels, rode o painel em Docker (docs/deploy.md).",
+      shareToFeed: "Mostrar também no feed",
+      shareToFeedHint: "Desligado, o reel aparece só na aba Reels do perfil.",
+      cover: "Capa",
+      coverHint: (at: string) => `Quadro em ${at}. Arraste para escolher outro.`,
+      coverFirst: "Usar o primeiro quadro",
+      reelProcessing: "Depois de criado, o reel leva alguns minutos na Meta antes de sair no perfil.",
       caption: "Legenda",
       captionCount: (chars: number, max: number, tags: number, mentions: number) =>
         `${chars}/${max} caracteres · ${tags}/30 hashtags · ${mentions}/20 menções`,
@@ -411,6 +437,8 @@ export const messages = {
         "O post sai da agenda, mas continua no Instagram: a API não apaga post publicado.",
       confirmPublishTitle: "Publicar agora?",
       confirmPublish: "O post vai para o perfil em alguns segundos.",
+      confirmPublishReel:
+        "A Meta processa o vídeo antes de publicar, o que costuma levar alguns minutos. A agenda atualiza sozinha.",
       confirmDuplicateTitle: "Publicar mesmo assim?",
       confirmDuplicate:
         "Não deu para confirmar se a primeira tentativa saiu. Se tiver saído, o perfil fica com o post duplicado. Confira no perfil antes.",
@@ -418,6 +446,9 @@ export const messages = {
     problems: {
       noMedia: "Adicione pelo menos uma imagem.",
       tooMany: "Um carrossel tem no máximo 10 imagens.",
+      photoOne: "Uma foto leva uma imagem só. Para mais, escolha Carrossel.",
+      carouselFew: "Um carrossel precisa de pelo menos 2 imagens.",
+      noVideo: "Escolha um vídeo para o reel.",
       captionLong: "A legenda passa de 2.200 caracteres.",
       hashtags: "O Instagram aceita até 30 hashtags.",
       mentions: "O Instagram aceita até 20 menções.",
@@ -440,7 +471,21 @@ export const messages = {
       quota: "A Meta limita os posts por 24 h e o limite foi atingido. O painel tenta de novo em 1 h.",
       missed: "O horário passou com o painel desligado. Escolha um novo horário ou publique agora.",
       unconfirmed: "Não deu para confirmar se o post saiu. Confira no perfil antes de publicar de novo.",
-      processing: "A Meta ainda está processando a imagem. O painel tenta de novo em instantes.",
+      processing:
+        "A Meta ainda está processando a mídia. O painel confere de novo em instantes (vídeo leva alguns minutos).",
+      slowProcessing:
+        "A Meta não terminou de processar o vídeo em 30 minutos. Confira o formato (H.264 ou HEVC, até 60 fps) e tente de novo.",
+      vercelVideo:
+        "Com o painel na Vercel não dá para enviar vídeo. Rode o painel em Docker para agendar reels.",
+      videoHeavy: "O vídeo passa de 300 MB.",
+      videoType: "O arquivo não é um vídeo MP4 ou MOV.",
+      videoShort: "O reel precisa ter pelo menos 3 segundos.",
+      videoLong: "O reel pode ter no máximo 15 minutos.",
+      videoWide: "O vídeo passa de 1920 px de largura. Exporte em 1080p e tente de novo.",
+      videoRatio: "A proporção do vídeo está fora do que o Instagram aceita.",
+      videoUnreadable: "Não deu para ler esse vídeo. Exporte de novo em MP4 (H.264) e tente outra vez.",
+      coverAfterEnd: "A capa escolhida fica depois do fim do vídeo.",
+      imagesOnly: "Foto e carrossel levam só imagens. Para vídeo, escolha Reel.",
       permission:
         "O token não tem a permissão de publicar. Conecte o Instagram de novo em Configurações.",
       tooBig: "A imagem passa de 8 MB.",
@@ -455,6 +500,15 @@ export const messages = {
       tooSmall: (name: string) => `"${name}" é pequena demais (mínimo 320 px de largura).`,
       noCanvas: "O navegador não deixou preparar a imagem.",
       tooHeavy: (name: string) => `"${name}" continua acima de 8 MB depois de comprimida.`,
+    },
+    videoProblems: {
+      videoType: (name: string) => `"${name}" não é um vídeo MP4 ou MOV.`,
+      videoHeavy: (name: string) => `"${name}" passa de 300 MB.`,
+      videoShort: (name: string) => `"${name}" tem menos de 3 segundos.`,
+      videoLong: (name: string) => `"${name}" passa de 15 minutos.`,
+      videoWide: (name: string) =>
+        `"${name}" passa de 1920 px de largura. Exporte em 1080p e tente de novo.`,
+      videoRatio: (name: string) => `A proporção de "${name}" está fora do que o Instagram aceita.`,
     },
   },
   insights: {
