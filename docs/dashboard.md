@@ -101,6 +101,10 @@ Adiados para a Fase 3: gatilho por DM, story reply, follow gate, destinos rastre
 
 Lista filtrável por campanha, estado e período (padrão: 7 dias), com **Carregar mais** (paginação por cursor) e atualização a cada 10 s. Cada linha abre o percurso da entrega: **comentário** (quem, quando, texto e palavra casada), **DM** (estado, tentativas, erro) e **resposta pública**. Ações: **Tentar de novo** em `FAILED`; para `UNCONFIRMED`, **Reenviar DM…** abre um diálogo cujo botão só habilita depois de marcar "Conferi a caixa de entrada e a DM não chegou". Entregas já anonimizadas pela retenção não têm ações. A exportação CSV foi adiada para a Fase 3.
 
+### Assistente de I.A. (`/mcp`)
+
+Liga um assistente (Claude Code, Claude Desktop, Cursor, Codex) ao MCP da instalação. Mostra o endereço do MCP (`PUBLIC_URL/mcp`, ou o endereço do próprio painel no modo local), o token de acesso só quando você pede (cada vez fica registrada em Diagnóstico) e a configuração pronta de cada cliente, com o token já dentro, para copiar. Sem `MCP_TOKEN` no `.env`, a página diz como ligar. Detalhes do servidor em `docs/mcp.md`.
+
 ### Configurações (`/settings`)
 
 Conta conectada, validade do token (marcada como estimativa até o primeiro refresh), colar token novo (o campo nunca mostra o token guardado), inscrever webhooks, pausar e retomar o envio, e **Varrer agora** (reconciliação manual). Os parâmetros (teto por hora, intervalo da varredura, retenção) aparecem como somente leitura: vêm de variáveis de ambiente do backend, e não há rota para mudá-los.

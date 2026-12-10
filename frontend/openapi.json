@@ -207,6 +207,99 @@
         }
       }
     },
+    "/api/v1/mcp": {
+      "get": {
+        "summary": "Mcp Info",
+        "operationId": "mcp_info_api_v1_mcp_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpInfoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/token": {
+      "post": {
+        "summary": "Mcp Token",
+        "description": "The owner already holds API_ADMIN_TOKEN-level access through the dashboard, which is\nmore than the MCP token gives. POST, no-store and an ops event: never cached or prefetched,\nand every reveal leaves a trace in Diagnostics.",
+        "operationId": "mcp_token_api_v1_mcp_token_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpTokenOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/oauth": {
       "get": {
         "summary": "Oauth Info",
@@ -6808,6 +6901,46 @@
           "keyword"
         ],
         "title": "MatchTestOut"
+      },
+      "McpInfoOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "url"
+        ],
+        "title": "McpInfoOut",
+        "description": "The MCP server for AI clients (docs/mcp.md): on or off, and its address when known."
+      },
+      "McpTokenOut": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "title": "McpTokenOut",
+        "description": "MCP_TOKEN, revealed on request to the signed-in owner, to paste in an AI client."
       },
       "MediaOut": {
         "properties": {

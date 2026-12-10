@@ -72,6 +72,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mcp Info */
+        get: operations["mcp_info_api_v1_mcp_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mcp Token
+         * @description The owner already holds API_ADMIN_TOKEN-level access through the dashboard, which is
+         *     more than the MCP token gives. POST, no-store and an ops event: never cached or prefetched,
+         *     and every reveal leaves a trace in Diagnostics.
+         */
+        post: operations["mcp_token_api_v1_mcp_token_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/oauth": {
         parameters: {
             query?: never;
@@ -2026,6 +2065,24 @@ export interface components {
             /** Keyword */
             keyword: string | null;
         };
+        /**
+         * McpInfoOut
+         * @description The MCP server for AI clients (docs/mcp.md): on or off, and its address when known.
+         */
+        McpInfoOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Url */
+            url: string | null;
+        };
+        /**
+         * McpTokenOut
+         * @description MCP_TOKEN, revealed on request to the signed-in owner, to paste in an AI client.
+         */
+        McpTokenOut: {
+            /** Token */
+            token: string;
+        };
         /** MediaOut */
         MediaOut: {
             /** Id */
@@ -2601,6 +2658,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mcp_info_api_v1_mcp_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpInfoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mcp_token_api_v1_mcp_token_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTokenOut"];
                 };
             };
             /** @description Validation Error */

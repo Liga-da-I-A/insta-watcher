@@ -41,6 +41,7 @@ export const messages = {
     campaigns: "Campanhas",
     deliveries: "Entregas",
     settings: "Configurações",
+    mcp: "Assistente de I.A.",
     diagnostics: "Diagnóstico",
     logout: "Sair",
   },
@@ -1027,6 +1028,67 @@ export const messages = {
       title: "Parâmetros",
       body: "O teto por hora, o intervalo da varredura e a retenção vêm de variáveis de ambiente do backend. Mude por lá e reinicie o container.",
       hourly: (limit: number) => `Teto de envios: ${limit} por hora.`,
+    },
+  },
+  mcp: {
+    title: "Assistente de I.A.",
+    intro:
+      "Ligue o Claude, o Codex, o Cursor ou outro assistente aos dados da sua conta pelo MCP. Ele lê insights, posts, campanhas, entregas, conversas e a agenda, cria campanhas (que nascem pausadas) e agenda posts. Nunca envia mensagem.",
+    off: "O MCP está desligado: falta o MCP_TOKEN no .env da API. Rode ./scripts/setup.sh de novo (ele só cria o que falta) e reinicie a API.",
+    copy: "Copiar",
+    copied: "Copiado",
+    address: {
+      title: "Endereço do MCP",
+      local:
+        "Sem PUBLIC_URL, o endereço é o deste painel. Funciona para um assistente no mesmo computador (modo local).",
+    },
+    token: {
+      title: "Token de acesso",
+      body: "O assistente manda este token em cada pedido. Quem tem o token lê os dados da conta e gerencia campanhas e agenda.",
+      reveal: "Mostrar o token",
+      revealing: "Buscando…",
+      show: "Mostrar",
+      hide: "Esconder",
+      warning:
+        "Cole só no seu assistente. Nada de print, gravação ou chat. Cada vez que o token é mostrado, fica registrado em Diagnóstico. Vazou? Troque com ./scripts/setup.sh --rotate-mcp-token.",
+    },
+    setup: {
+      title: "Como ligar",
+      copy: "Copiar configuração",
+      placeholder: "Mostre o token acima para ele entrar na configuração.",
+    },
+    clients: {
+      "claude-code": {
+        name: "Claude Code",
+        how: "Cole no terminal. O espaço no começo deixa a linha fora do histórico.",
+        after: "Confira com claude mcp list ou, dentro do Claude Code, /mcp. Use sempre --scope user: o project grava o token dentro do repositório.",
+      },
+      "claude-desktop": {
+        name: "Claude Desktop",
+        how: "Em Configurações › Desenvolvedor › Editar configuração, junte este bloco ao mcpServers do arquivo. Precisa do Node.js (a ponte mcp-remote).",
+        after: "Feche o Claude Desktop por completo e abra de novo. O insta-watcher aparece no menu de ferramentas da conversa.",
+      },
+      cursor: {
+        name: "Cursor",
+        how: "Junte ao ~/.cursor/mcp.json (o do seu usuário, nunca o do projeto).",
+        after: "Em Settings › MCP, o insta-watcher deve aparecer ligado.",
+      },
+      codex: {
+        name: "Codex",
+        how: "Junte ao ~/.codex/config.toml e deixe o token na variável IW_MCP_TOKEN.",
+        after: "Abra o Codex de novo e confira com /mcp.",
+      },
+    },
+    try: {
+      title: "Perguntas para testar",
+      prompts: [
+        "Quais foram meus 5 melhores posts dos últimos 30 dias, por alcance, e o que eles têm em comum?",
+        "Em que dia e horário meu público está mais online?",
+        "Lista minhas campanhas ativas e quantas DMs cada uma entregou esta semana.",
+        "Cria uma campanha pausada para a palavra ebook no meu último reel.",
+      ],
+      limits:
+        "Campanha criada pelo assistente nasce pausada: você liga no painel. Conversas e entregas têm dados de quem escreveu para a conta e passam pelo provedor do assistente.",
     },
   },
   diagnostics: {

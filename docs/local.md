@@ -67,7 +67,7 @@ Ele pede que a URL de retorno (`http://localhost:8080/api/instagram/callback`) e
 
 ## O assistente de I.A. (MCP)
 
-O setup já gera o `MCP_TOKEN`. Pegue o valor no seu terminal (ele não imprime para agentes nem para arquivo):
+O setup já gera o `MCP_TOKEN`. O jeito mais fácil: no painel, **Assistente de I.A.** mostra o endereço, o token e a configuração de cada cliente pronta para copiar. Pelo terminal (ele não imprime para agentes nem para arquivo):
 
 ```sh
 ./scripts/iw mcp-token

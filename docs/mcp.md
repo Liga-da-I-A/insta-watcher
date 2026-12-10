@@ -60,6 +60,8 @@ O servidor só existe com `MCP_TOKEN` no `.env`. Sem ele, `/mcp` responde 404 e 
 
 A API recusa subir com um `MCP_TOKEN` curto, repetitivo ou com cara de exemplo, igual aos outros segredos.
 
+O jeito mais fácil de pegar o endereço, o token e a configuração de cada cliente é a página **Assistente de I.A.** do painel (`/mcp`): ela mostra o token só quando você pede, registra cada vez em Diagnóstico e monta a configuração já com o token, pronta para copiar. Pelo terminal:
+
 ```sh
 ./scripts/setup.sh --show   # mostra a URL do MCP (PUBLIC_URL/mcp) e como pegar o token
 ./scripts/iw mcp-token      # imprime o token, só no seu terminal

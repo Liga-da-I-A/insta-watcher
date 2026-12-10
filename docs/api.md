@@ -26,6 +26,8 @@ Todas exigem `Authorization: Bearer <API_ADMIN_TOKEN>`. Quem chama é o servidor
 | `GET /status` | Fila por estado, última entrega de webhook, eventos pendentes, uso da janela de rate limit (x de 750), dias até o token expirar, estado da conta, erros não resolvidos |
 | `GET /account` | Dados da conta, ou `null` antes do primeiro token. Nunca devolve o token |
 | `PUT /account/token` | `{"token": "..."}`. Valida o token com a Meta (`/me`), guarda criptografado e atualiza a expiração. Responde 422 se a Meta recusar e 409 se o token for de outra conta |
+| `GET /mcp` | `{enabled, url}`: o MCP está ligado (`MCP_TOKEN`) e o endereço público (`PUBLIC_URL/mcp`, ou null sem `PUBLIC_URL`) |
+| `POST /mcp/token` | `{token}`: o `MCP_TOKEN`, para a página do assistente. `Cache-Control: no-store` e um evento operacional a cada chamada. 409 sem `MCP_TOKEN` |
 | `GET /account/oauth` | `{available, callback_path, scopes}`. `available` é falso sem `INSTAGRAM_APP_ID` |
 | `POST /account/oauth/start` | `{"redirect_uri", "state"}` → `{"authorize_url"}` do login do Instagram. O painel guarda o `state` num cookie. 409 sem `INSTAGRAM_APP_ID` |
 | `POST /account/oauth/exchange` | `{"redirect_uri", "code"}`. Troca o código por token curto e depois longo (60 dias), valida com `/me`, guarda como o `PUT /account/token` e já inscreve os webhooks (falha na inscrição vira evento operacional, não erro). 422 se a Meta recusar, 409 se for outra conta |

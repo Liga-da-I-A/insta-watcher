@@ -24,6 +24,8 @@ from app.api_models import (
     LimitsOut,
     MatchTestIn,
     MatchTestOut,
+    McpInfoOut,
+    McpTokenOut,
     OAuthExchangeIn,
     OAuthInfoOut,
     OAuthStartIn,
@@ -197,6 +199,30 @@ async def subscribe(
     out = await _account_out(session_factory)
     assert out is not None  # noqa: S101
     return out
+
+
+# ---- MCP (the dashboard page that connects AI clients) -----------------------------------
+
+
+@router.get("/mcp")
+async def mcp_info(settings: SettingsDep) -> McpInfoOut:
+    url = f"{settings.public_url}/mcp" if settings.public_url else None
+    return McpInfoOut(enabled=settings.mcp_token is not None, url=url)
+
+
+@router.post("/mcp/token")
+async def mcp_token(
+    settings: SettingsDep, session_factory: SessionFactoryDep, response: Response
+) -> McpTokenOut:
+    """The owner already holds API_ADMIN_TOKEN-level access through the dashboard, which is
+    more than the MCP token gives. POST, no-store and an ops event: never cached or prefetched,
+    and every reveal leaves a trace in Diagnostics."""
+    if settings.mcp_token is None:
+        raise ApiError(409, "MCP is off: MCP_TOKEN is not set")
+    response.headers["Cache-Control"] = "no-store"
+    async with session_factory() as session, session.begin():
+        record(session, OpsSource.SYSTEM, OpsLevel.INFO, "MCP token shown in the dashboard")
+    return McpTokenOut(token=settings.mcp_token.get_secret_value())
 
 
 # ---- Instagram Login (OAuth) -------------------------------------------------------------

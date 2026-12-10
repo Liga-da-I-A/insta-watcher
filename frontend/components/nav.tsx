@@ -11,6 +11,7 @@ import {
   HomeIcon,
   SendIcon,
   SlidersIcon,
+  SparkIcon,
   TargetIcon,
 } from "@/components/icons";
 import { messages } from "@/lib/messages";
@@ -23,6 +24,7 @@ const items = [
   { href: "/chat", label: messages.nav.chat, icon: ChatIcon },
   { href: "/campaigns", label: messages.nav.campaigns, icon: BoltIcon },
   { href: "/logs", label: messages.nav.deliveries, icon: SendIcon },
+  { href: "/mcp", label: messages.nav.mcp, icon: SparkIcon },
   { href: "/settings", label: messages.nav.settings, icon: SlidersIcon },
   { href: "/diagnostics", label: messages.nav.diagnostics, icon: ActivityIcon },
 ] as const;

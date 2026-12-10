@@ -81,6 +81,21 @@ class OAuthInfoOut(BaseModel):
     scopes: list[str]
 
 
+class McpInfoOut(BaseModel):
+    """The MCP server for AI clients (docs/mcp.md): on or off, and its address when known."""
+
+    enabled: bool
+    # PUBLIC_URL/mcp. Null without PUBLIC_URL: the dashboard then shows its own origin + /mcp,
+    # which is right for the local mode, where the gateway serves both.
+    url: str | None
+
+
+class McpTokenOut(BaseModel):
+    """MCP_TOKEN, revealed on request to the signed-in owner, to paste in an AI client."""
+
+    token: str
+
+
 class OAuthStartIn(BaseModel):
     redirect_uri: RedirectUri
     # Opaque, random, made and kept by the dashboard (cookie) to tie the callback to this login.
