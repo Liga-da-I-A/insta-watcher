@@ -94,6 +94,7 @@ Ainda em aberto:
 | `docs/api.md` | Endpoints públicos e de admin |
 | `docs/dashboard.md` | Páginas e comportamento do painel |
 | `docs/meta-setup.md` | Passo a passo do app na Meta: tokens, webhook, publicação |
+| `docs/local.md` | Modo local: o que funciona sem endereço público e o passo a passo curto |
 | `docs/deploy.md` | Modos de publicação (domínio, proxy, túnel, local, Vercel), operação, backup, atualização |
 | `docs/security.md` | Ameaças, controles e checklist antes de publicar |
 | `docs/mcp.md` | Servidor MCP para assistentes de I.A.: ferramentas, conexão, segurança |

@@ -54,9 +54,21 @@ async def run_checks(
     http: httpx.AsyncClient,
 ) -> list[Check]:
     checks: list[Check] = [Check(Level.OK, "configuration loaded", "secrets present and strong")]
+    # No PUBLIC_URL: the local mode (docs/local.md). Metrics, competitors, the dashboard and the
+    # MCP work; what needs Meta to call in (webhooks, Live, publishing) is reported, not failed.
+    local = settings.public_url is None
 
     if settings.legal_contact_email:
         checks.append(Check(Level.OK, "legal pages on", "/privacy, /terms and /data-deletion"))
+    elif local:
+        checks.append(
+            Check(
+                Level.INFO,
+                "legal pages off",
+                "LEGAL_CONTACT_EMAIL is only needed to publish the app (Live), which the local "
+                "mode does not do",
+            )
+        )
     else:
         checks.append(
             Check(
@@ -87,10 +99,12 @@ async def run_checks(
     else:
         checks.append(
             Check(
-                Level.WARN,
-                "PUBLIC_URL not set",
-                "Meta needs a public https address to send webhooks",
-                "set PUBLIC_URL=https://your.domain in .env (./scripts/setup.sh does it)",
+                Level.INFO,
+                "local mode (no PUBLIC_URL)",
+                "insights, competitors, dashboard and MCP work here; comment-to-DM, Chat and "
+                "publishing scheduled posts need a public https address (docs/local.md)",
+                "to receive comments and messages: ./scripts/setup.sh --mode tunnel (or domain, "
+                "proxy)",
             )
         )
 
@@ -161,7 +175,15 @@ async def run_checks(
                 checks.append(
                     Check(level, "token expiry", f"{days} days left (renewed automatically)")
                 )
-        if account.webhook_subscribed_at is None:
+        if account.webhook_subscribed_at is None and local:
+            checks.append(
+                Check(
+                    Level.INFO,
+                    "account not subscribed to webhooks",
+                    "not needed in the local mode: Meta cannot reach this machine",
+                )
+            )
+        elif account.webhook_subscribed_at is None:
             checks.append(
                 Check(
                     Level.FAIL,
@@ -177,7 +199,9 @@ async def run_checks(
                 Check(Level.WARN, "sending paused", "", "./scripts/iw resume (or Settings)")
             )
 
-    if last_webhook is None:
+    if last_webhook is None and local:
+        pass  # nothing can arrive without a public address; the local mode line says so
+    elif last_webhook is None:
         checks.append(
             Check(
                 Level.WARN,

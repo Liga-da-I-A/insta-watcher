@@ -8,7 +8,10 @@ You are setting up insta-watcher for the person in this session. Follow `AGENTS.
 1. Read `docs/deploy.md` and `docs/meta-setup.md` before acting.
 2. Ask the person only what you cannot find out: where it will run (a server with a domain,
    a server with an existing reverse proxy, their own computer through a tunnel, or local
-   only), the domain if any, and the public contact email. Check the machine yourself:
+   only), the domain if any, and the public contact email. If they only want metrics,
+   competitors and the MCP, recommend the local mode and follow `docs/local.md`: no server,
+   no domain, no webhook, the Meta app stays in Development. Talk to them in their language
+   (Portuguese for this project's users). Check the machine yourself:
    `docker info`, `docker compose version`, open ports, existing proxies (`docker ps`).
 3. Never ask for a secret in the chat (Meta app secrets, the Instagram token, API keys, the
    dashboard password). Ask the person to run, in their own terminal:
@@ -17,7 +20,10 @@ You are setting up insta-watcher for the person in this session. Follow `AGENTS.
    tell them to rotate it.
 4. Walk them through `docs/meta-setup.md` one step at a time, giving the exact values to
    paste, which `./scripts/setup.sh --show` prints (callback URL, verify token, legal URLs).
+   In the local mode, only steps 1 to 5 ("Colando o token"), in the order of `docs/local.md`.
+   Wait for the person to confirm each step before the next one.
 5. Finish with `./scripts/iw doctor` and fix every line marked `XX` before saying it is
-   done. Then suggest the end-to-end test: comment a keyword from another account.
+   done. Then suggest the end-to-end test: comment a keyword from another account. In the
+   local mode: Insights > Atualizar agora in the dashboard, and offer to connect the MCP.
 
 $ARGUMENTS

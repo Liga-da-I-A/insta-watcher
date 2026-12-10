@@ -115,7 +115,7 @@ Igual ao anterior, mas com um hostname fixo no seu domínio, sem abrir portas. P
 
 ### local: só o painel
 
-`./scripts/setup.sh --mode local` sobe tudo em `http://localhost:8080`, sem endereço público. Serve para conhecer o painel. A Meta não consegue mandar nada para cá.
+`./scripts/setup.sh --mode local` sobe tudo em `http://localhost:8080`, sem endereço público. A Meta não consegue mandar nada para cá, mas o insta-watcher consegue ler da Meta: insights, concorrência e o MCP funcionam. O que funciona e o passo a passo curto: `docs/local.md`.
 
 ### vercel: painel na Vercel
 

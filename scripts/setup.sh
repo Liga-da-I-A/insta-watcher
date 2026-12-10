@@ -175,9 +175,26 @@ show_summary() {
   step "Pronto"
   say "Painel:  $(panel_url)  (entre com a senha que você definiu)"
   if [ -z "$public" ]; then
-    say ""
-    say "Sem endereço público: a Meta não consegue mandar webhooks para cá."
-    say "Para receber comentários e mensagens, rode de novo com --mode tunnel, domain ou proxy."
+    cat <<EOF
+
+Modo local (docs/local.md): insights, concorrência, painel e MCP funcionam aqui.
+Comentário vira DM, Chat e publicação da Agenda precisam de endereço público
+(rode de novo com --mode tunnel, domain ou proxy quando quiser).
+
+Para ligar a sua conta, gere o token no app da Meta (docs/meta-setup.md, passos 1 a 5,
+"Colando o token") e depois, no seu terminal:
+  ./scripts/iw set-token     cola o token (sem eco) e guarda criptografado
+  ./scripts/iw doctor        confere tudo e diz o que falta
+Depois, no painel: Insights > Atualizar agora.
+EOF
+    if [ -n "$(env_get MCP_TOKEN)" ]; then
+      cat <<EOF
+
+Para usar com um assistente de I.A. (Claude Code, Codex, Cursor; docs/mcp.md):
+  URL do MCP:  $(panel_url)/mcp
+  Token:       rode ./scripts/iw mcp-token no seu terminal e cole no cliente.
+EOF
+    fi
     return
   fi
   cat <<EOF

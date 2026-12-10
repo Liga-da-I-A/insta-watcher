@@ -35,7 +35,7 @@ async def test_fresh_install_lists_every_gap(app: FastAPI, settings: Settings) -
     assert failed(checks)
     assert "legal pages off" in text and "LEGAL_CONTACT_EMAIL" in text
     assert "no Instagram token" in text and "./scripts/iw set-token" in text
-    assert "PUBLIC_URL not set" in text
+    assert "local mode (no PUBLIC_URL)" in text and "docs/local.md" in text
     assert settings.webhook_verify_token.get_secret_value() not in text
 
 
@@ -76,3 +76,40 @@ async def test_ready_install_passes(database_url: str) -> None:
     assert levels["public URL answers"] == Level.OK
     assert "https://insta.exemplo.com.br/webhook" in render(checks)
     assert TOKEN not in render(checks)
+
+
+@respx.mock
+async def test_local_mode_passes_without_webhooks(database_url: str) -> None:
+    """No PUBLIC_URL: a valid token is enough. Webhooks and legal pages are info, not failures."""
+    from app.factory import create_app
+
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        database_url=database_url,
+        **strong_secrets(),
+    )
+    application = create_app(settings)
+    respx.get(f"{GRAPH_HOST}/v25.0/me").mock(
+        return_value=httpx.Response(200, json={"user_id": "1", "username": "conta"})
+    )
+    async with application.router.lifespan_context(application):
+        sf = application.state.session_factory
+        async with sf() as session, session.begin():
+            session.add(
+                Account(
+                    id=1,
+                    ig_user_id="1",
+                    username="conta",
+                    token_encrypted=cipher_for(settings).encrypt(TOKEN),
+                    token_set_at=utcnow(),
+                )
+            )
+        async with httpx.AsyncClient() as http:
+            checks = await run_checks(sf, settings, MetaClient(http, "v25.0"), http)
+    assert not failed(checks), render(checks)
+    levels = {c.title: c.level for c in checks}
+    assert levels["token valid"] == Level.OK
+    assert levels["local mode (no PUBLIC_URL)"] == Level.INFO
+    assert levels["account not subscribed to webhooks"] == Level.INFO
+    assert levels["legal pages off"] == Level.INFO
+    assert "no webhook received yet" not in levels

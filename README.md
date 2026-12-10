@@ -20,6 +20,14 @@ Uma instalação atende uma conta profissional do Instagram (Criador ou Comercia
 - **Concorrência** (opcional): coleta perfis públicos, classifica os posts em massa e escreve um relatório com ideias de conteúdo.
 - **MCP para assistentes de I.A.**: Claude, Cursor e outros clientes MCP leem insights, campanhas, entregas, conversas e agenda, criam e pausam campanhas e agendam posts por conversa. Nunca enviam mensagem.
 
+## Comece pelo seu computador
+
+O caminho mais curto: tudo no seu computador, sem servidor, sem domínio e sem publicar o app na Meta. Você já vê **insights** do perfil, **concorrência** e conversa com os seus dados por um assistente de I.A. (**MCP**). Comentário que vira DM e o Chat ficam para quando a instalação tiver endereço público. Passo a passo e o que funciona em cada modo: `docs/local.md`.
+
+```sh
+./scripts/setup.sh --mode local
+```
+
 ## Instalar
 
 Precisa de Docker. Funciona num servidor com domínio, atrás de um proxy que você já tenha, ou no seu próprio computador com um túnel.
@@ -39,7 +47,7 @@ Detalhes de cada modo de publicação, atualização e backup: `docs/deploy.md`.
 
 ### Com um agente de código
 
-O repositório foi feito para um agente instalar com você. No Claude Code, abra a pasta e rode `/setup`. Em outro agente, peça: *"siga a seção 'Setup assistido por agente' do AGENTS.md"*. O agente confere a máquina, escolhe o modo com você e conduz o app da Meta. Os segredos você digita no seu terminal, nunca no chat.
+O repositório foi feito para um agente instalar com você. No Claude Code, abra a pasta e rode `/setup`. No Codex, no Cursor ou em outro agente, peça: *"siga a seção 'Setup assistido por agente' do AGENTS.md"* (e *"no modo local"*, se for só no seu computador). O agente confere a máquina, escolhe o modo com você e conduz o app da Meta. Os segredos você digita no seu terminal, nunca no chat.
 
 ## Requisitos da Meta
 
@@ -67,6 +75,7 @@ Um processo Python com fila em SQLite, sem Redis nem Postgres. Arquitetura em `d
 
 | | |
 |---|---|
+| `docs/local.md` | No seu computador: o que funciona sem servidor e o passo a passo curto |
 | `docs/deploy.md` | Instalar, modos de publicação, atualizar, backup |
 | `docs/meta-setup.md` | App da Meta, passo a passo |
 | `docs/dashboard.md` | O painel, página por página |

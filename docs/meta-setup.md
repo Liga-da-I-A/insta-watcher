@@ -2,13 +2,15 @@
 
 O que fazer no painel de desenvolvedores da Meta para o insta-watcher receber comentários e mensagens da sua conta e responder. Leva de 30 minutos a uma hora na primeira vez. Não precisa de CNPJ, App Review nem verificação de empresa: o app atende só a sua própria conta profissional, e para isso o acesso padrão (Standard Access) basta.
 
+**Só no seu computador (modo local, `docs/local.md`)?** Faça os passos 1 a 5, pelo caminho "Colando o token", e pare aí. Webhook, inscrição e publicação (passos 6 a 8) só valem com endereço público. O app fica em Desenvolvimento, e as métricas da sua conta funcionam assim.
+
 A Meta muda nomes de menu com frequência. Se um item não estiver onde este guia diz, procure pelo nome em inglês, entre parênteses.
 
 ## Antes de começar
 
 - [ ] **Conta profissional no Instagram** (Criador ou Comercial). Conta pessoal não usa a API. No app: Configurações e atividade › Tipo de conta e ferramentas › Mudar para conta profissional. É gratuito e reversível. Não precisa ligar a uma Página do Facebook.
 - [ ] **Uma conta no Facebook**, só para entrar no painel de desenvolvedores.
-- [ ] **O insta-watcher no ar, com endereço público HTTPS.** A Meta testa a URL do webhook na hora de salvar, e exige as páginas de privacidade para publicar o app. Rode `./scripts/setup.sh` (`docs/deploy.md`) até ele mostrar o resumo. Pode deixar os segredos da Meta em branco na primeira rodada: você preenche no passo 3 e roda o script de novo.
+- [ ] **O insta-watcher no ar, com endereço público HTTPS** (no modo local, basta ele no ar em `localhost`). A Meta testa a URL do webhook na hora de salvar, e exige as páginas de privacidade para publicar o app. Rode `./scripts/setup.sh` (`docs/deploy.md`) até ele mostrar o resumo. Pode deixar os segredos da Meta em branco na primeira rodada: você preenche no passo 3 e roda o script de novo.
 - [ ] **Uma segunda conta do Instagram** (qualquer uma, pessoal serve) para testar no fim. Comentário da própria conta é ignorado de propósito.
 
 Os valores que você vai colar na Meta aparecem com:

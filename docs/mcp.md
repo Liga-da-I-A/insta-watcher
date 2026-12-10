@@ -69,7 +69,7 @@ O `iw mcp-token` recusa imprimir quando a saída não é um terminal (redirecion
 
 ## Conectar um cliente
 
-Precisa de HTTPS: use o endereço público da instalação (modos `domain`, `proxy`, `cloudflare` ou `tunnel` de `docs/deploy.md`). O cliente manda o token no cabeçalho `Authorization: Bearer <token>`. Nos exemplos, `insta.seudominio.com` é o seu `PUBLIC_URL`.
+Use o endereço público da instalação, com HTTPS (modos `domain`, `proxy`, `cloudflare` ou `tunnel` de `docs/deploy.md`). No modo local, com o assistente no mesmo computador, o endereço é `http://localhost:8080/mcp` (`docs/local.md`). O cliente manda o token no cabeçalho `Authorization: Bearer <token>`. Nos exemplos, `insta.seudominio.com` é o seu `PUBLIC_URL`.
 
 ### Claude Code
 
