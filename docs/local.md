@@ -17,7 +17,7 @@ O que depende de a Meta **chamar** a sua instalação (comentário que vira DM, 
 | Chat no direct, fluxos, respostas com I.A. | **não** | mesmo motivo: as mensagens chegam por webhook |
 | Agenda | planeja, mas não publica | a Meta baixa a imagem ou o vídeo do seu endereço público. Sem ele, o post fica como "Falhou" |
 
-Quando quiser o resto, rode `./scripts/setup.sh --mode tunnel` (endereço temporário no mesmo computador) ou instale num servidor (`--mode domain`). O banco e o token continuam os mesmos.
+Quando quiser o resto, rode `./scripts/setup.sh --mode tunnel` (endereço temporário no mesmo computador) ou instale numa VPS com um agente por SSH (`docs/vps.md`). O banco e o token continuam os mesmos.
 
 ## O que você precisa
 
@@ -27,6 +27,18 @@ Quando quiser o resto, rode `./scripts/setup.sh --mode tunnel` (endereço tempor
 - **Uma conta no Facebook**, só para entrar no painel de desenvolvedores da Meta.
 
 Não precisa de CNPJ, App Review, verificação de empresa, domínio nem servidor.
+
+### Antes de tudo: instalar o Docker e o Git
+
+Uma vez por computador. Um agente de código pode rodar estes comandos por você, com a sua aprovação.
+
+| Sistema | Comandos |
+|---|---|
+| Windows 10 ou 11 | no PowerShell: `winget install -e --id Git.Git` e `winget install -e --id Docker.DockerDesktop`. O Docker Desktop pede o WSL 2 e uma reinicialização. Depois, abra o Docker Desktop uma vez e use o **Git Bash** para os comandos deste guia |
+| macOS | `brew install git` e `brew install --cask docker`, ou o instalador do [Docker Desktop](https://www.docker.com/products/docker-desktop/). Abra o Docker uma vez |
+| Linux (Ubuntu) | `curl -fsSL https://get.docker.com \| sh` e `sudo usermod -aG docker $USER` (saia e entre de novo) |
+
+Confira com `docker info` (sem erro) e `git --version`. O Docker Desktop precisa da virtualização ligada no computador; se ele reclamar disso, ela fica na BIOS ou UEFI. Uns 2 GB livres de disco para as imagens.
 
 ## Passo a passo
 

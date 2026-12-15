@@ -22,7 +22,7 @@ Navegador ─────> (Caddy) └─ todo o resto ─> web (painel) ──r
 ## Jeito rápido
 
 ```sh
-git clone https://github.com/XiangBr/insta-watcher.git
+git clone https://github.com/Liga-da-I-A/insta-watcher.git
 cd insta-watcher
 ./scripts/setup.sh
 ```
@@ -37,7 +37,7 @@ Sem perguntas (agentes, CI): `./scripts/setup.sh --mode domain --yes`, com as re
 
 ### domain: servidor com domínio próprio
 
-Para uma VPS ou qualquer máquina com IP público.
+Para uma VPS ou qualquer máquina com IP público. Passo a passo completo numa VPS, com a chave SSH e um agente instalando de fora: `docs/vps.md`.
 
 1. Crie um registro DNS `A` (e `AAAA`, se tiver IPv6) do domínio escolhido, por exemplo `insta.seudominio.com`, para o IP da máquina. Confira com `dig +short insta.seudominio.com`.
 2. Libere as portas 80 e 443 no firewall do provedor e da máquina (`ufw allow 80,443/tcp`).

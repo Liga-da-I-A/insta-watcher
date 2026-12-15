@@ -269,7 +269,7 @@ fi
 # ---- requirements -------------------------------------------------------------------------
 
 step "Conferindo o ambiente"
-need docker "Install Docker: https://docs.docker.com/get-docker/"
+need docker "Install Docker first: see docs/local.md, section \"Antes de tudo\" (https://docs.docker.com/get-docker/)"
 docker compose version >/dev/null 2>&1 || die "docker compose not found (Docker Compose v2 is required)."
 if [ "$START" = 1 ]; then
   docker info >/dev/null 2>&1 || die "Docker is installed but not running. Start it and try again."

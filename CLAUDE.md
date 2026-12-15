@@ -95,8 +95,10 @@ Ainda em aberto:
 | `docs/dashboard.md` | Páginas e comportamento do painel |
 | `docs/meta-setup.md` | Passo a passo do app na Meta: tokens, webhook, publicação |
 | `docs/local.md` | Modo local: o que funciona sem endereço público e o passo a passo curto |
+| `docs/vps.md` | Numa VPS com um agente por SSH: chave, apelido, DNS, setup com `ssh -t`, Meta e teste |
 | `docs/deploy.md` | Modos de publicação (domínio, proxy, túnel, local, Vercel), operação, backup, atualização |
 | `docs/security.md` | Ameaças, controles e checklist antes de publicar |
 | `docs/mcp.md` | Servidor MCP para assistentes de I.A.: ferramentas, conexão, segurança |
 | `docs/roadmap.md` | Fases, critérios de aceite, ordem de trabalho |
 | `docs/lessons-from-openreply.md` | O que copiar, o que evitar |
+| `trilha/` | Trilha de construção do curso: o app do zero, uma etapa por arquivo (`AGENTS.md`, "Trilha de construção") |

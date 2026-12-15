@@ -28,12 +28,16 @@ O caminho mais curto: tudo no seu computador, sem servidor, sem domínio e sem p
 ./scripts/setup.sh --mode local
 ```
 
+## No ar, numa VPS
+
+Para o comentário virar DM, o Chat responder e a Agenda publicar sozinha, a instalação precisa de endereço público. Numa VPS com Ubuntu e 2 GB, um agente de código instala por SSH a partir do seu computador: você cria uma chave só para a VPS, dá um apelido (`ssh minha-vps`) e pede. Os segredos você digita no seu terminal. Passo a passo: `docs/vps.md`.
+
 ## Instalar
 
 Precisa de Docker. Funciona num servidor com domínio, atrás de um proxy que você já tenha, ou no seu próprio computador com um túnel.
 
 ```sh
-git clone https://github.com/XiangBr/insta-watcher.git
+git clone https://github.com/Liga-da-I-A/insta-watcher.git
 cd insta-watcher
 ./scripts/setup.sh
 ```
@@ -47,7 +51,11 @@ Detalhes de cada modo de publicação, atualização e backup: `docs/deploy.md`.
 
 ### Com um agente de código
 
-O repositório foi feito para um agente instalar com você. No Claude Code, abra a pasta e rode `/setup`. No Codex, no Cursor ou em outro agente, peça: *"siga a seção 'Setup assistido por agente' do AGENTS.md"* (e *"no modo local"*, se for só no seu computador). O agente confere a máquina, escolhe o modo com você e conduz o app da Meta. Os segredos você digita no seu terminal, nunca no chat.
+O repositório foi feito para um agente instalar com você. No Claude Code, abra a pasta e rode `/setup`. No Codex, no Cursor ou em outro agente, peça: *"siga a seção 'Setup assistido por agente' do AGENTS.md"* (e *"no modo local"*, se for só no seu computador). O agente confere a máquina (e instala o Docker e o Git, se faltar), escolhe o modo com você e conduz o app da Meta. Numa VPS, ele entra por SSH (`docs/vps.md`). Os segredos você digita no seu terminal, nunca no chat.
+
+## Construa o seu do zero
+
+A pasta `trilha/` é uma trilha de construção: o mesmo tipo de app, feito por você com um agente de código, uma etapa por vez, do esqueleto ao comentário que vira DM. Cada etapa tem o pedido ao agente, os critérios de aceite e onde olhar no código pronto. Comece por `trilha/README.md`. Faz parte da trilha "Seu próprio ManyChat" da Liga da IA.
 
 ## Requisitos da Meta
 
@@ -76,6 +84,7 @@ Um processo Python com fila em SQLite, sem Redis nem Postgres. Arquitetura em `d
 | | |
 |---|---|
 | `docs/local.md` | No seu computador: o que funciona sem servidor e o passo a passo curto |
+| `docs/vps.md` | Numa VPS com um agente por SSH: chave, DNS, setup, Meta e teste |
 | `docs/deploy.md` | Instalar, modos de publicação, atualizar, backup |
 | `docs/meta-setup.md` | App da Meta, passo a passo |
 | `docs/dashboard.md` | O painel, página por página |
@@ -85,6 +94,7 @@ Um processo Python com fila em SQLite, sem Redis nem Postgres. Arquitetura em `d
 | `docs/security.md` | Ameaças, controles e cuidados com dados pessoais |
 | `docs/mcp.md` | Servidor MCP: ferramentas, como conectar Claude, Cursor e outros, segurança do token |
 | `AGENTS.md` | Comandos e regras para quem (ou o agente que) mexe no código |
+| `trilha/` | Trilha de construção: o app do zero, com um agente, etapa por etapa |
 
 ## Aviso
 

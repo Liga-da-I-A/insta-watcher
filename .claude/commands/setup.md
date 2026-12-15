@@ -5,7 +5,11 @@ description: Install and configure insta-watcher end to end (Docker, .env, Meta 
 You are setting up insta-watcher for the person in this session. Follow `AGENTS.md`, section
 "Setup assistido por agente", step by step. Summary:
 
-1. Read `docs/deploy.md` and `docs/meta-setup.md` before acting.
+1. Read `docs/deploy.md` and `docs/meta-setup.md` before acting. If `docker` or `git` is
+   missing, offer to install them first (`AGENTS.md`, step 2). If the target is a VPS reached
+   over SSH, also read `docs/vps.md` and follow "Instalando numa VPS por SSH" in `AGENTS.md`:
+   every remote command is `ssh ALIAS '...'`, the setup with secrets is run by the person with
+   `ssh -t`, and you never read the private key.
 2. Ask the person only what you cannot find out: where it will run (a server with a domain,
    a server with an existing reverse proxy, their own computer through a tunnel, or local
    only), the domain if any, and the public contact email. If they only want metrics,

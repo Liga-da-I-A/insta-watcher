@@ -58,6 +58,7 @@ frontend/
   proxy.ts             # Next 16 chama de proxy o que antes era middleware: CSP com nonce e sessão
   Dockerfile           # painel em container (Next standalone)
 deploy/                # Caddyfile do gateway e o compose extra para proxy em Docker
+trilha/                # trilha de construção: o app do zero, uma etapa por arquivo (seção "Trilha de construção")
 scripts/               # setup.sh (instalação), iw (CLI no container), backup.sh
 docker-compose.yml     # api, web, gateway e túneis opcionais (docs/deploy.md)
 docs/
@@ -164,13 +165,42 @@ Checklist completo em `docs/security.md`. Vulnerabilidade encontrada vai para o 
 
 Para um agente (Claude Code, Codex, Cursor e afins) instalar o insta-watcher para alguém. No Claude Code, `/setup` carrega este roteiro.
 
-1. Leia `docs/deploy.md` e `docs/meta-setup.md` antes de agir.
-2. Descubra sozinho o que dá: `docker info`, `docker compose version`, se é um servidor (IP público, portas 80 e 443 livres: `ss -ltnp` ou `docker ps`), se já existe um proxy reverso, se há um domínio apontando para a máquina (`dig +short DOMINIO`). Pergunte só o que não dá para descobrir: onde vai rodar, o domínio e o email de contato público.
-3. Escolha o modo com a pessoa. Se ela quer só métricas, concorrência e o MCP, ou só conhecer o painel, recomende `local` (`docs/local.md`): não precisa de servidor, domínio, webhook nem publicar o app. Comentário vira DM, Chat e publicação da Agenda pedem endereço público. Modos: `domain` (servidor com domínio e portas 80/443 livres), `proxy` (já existe um proxy; use `deploy/compose.proxy-network.yml` se ele roda em Docker), `tunnel` (computador da pessoa, para testar), `cloudflare` (túnel fixo), `local` (só olhar o painel), `vercel`.
-4. **Segredos nunca passam pelo chat.** Os dois segredos do app da Meta, o token do Instagram, as chaves do OpenRouter e do Apify e a senha do painel são digitados pela própria pessoa, no terminal dela: `./scripts/setup.sh --mode MODE` (prompts ocultos) e `./scripts/iw set-token`. Os segredos gerados (`ENCRYPTION_KEY`, `MCP_TOKEN` e afins) o script cria sozinho. Para ligar um assistente ao MCP, a pessoa roda `./scripts/iw mcp-token` no terminal dela e cola no cliente (`docs/mcp.md`). Se a pessoa colar um segredo na conversa, avise para trocar.
-5. Conduza o `docs/meta-setup.md` um passo por vez, com os valores exatos de `./scripts/setup.sh --show`. O app da Meta precisa da instalação no ar antes do passo do webhook. No modo `local`, a ordem é a de `docs/local.md`: passos 1 a 3 da Meta, `setup.sh --mode local`, passos 4 e 5 (colando o token), `iw set-token`, e para aí.
+1. Leia `docs/deploy.md` e `docs/meta-setup.md` antes de agir. Numa VPS, leia também `docs/vps.md` e siga "Instalando numa VPS por SSH", abaixo.
+2. **Pré-requisitos.** Se `docker` ou `git` não existir na máquina, ofereça instalar antes de tudo (`docs/local.md`, "Antes de tudo"): no Windows, `winget install -e --id Git.Git` e `winget install -e --id Docker.DockerDesktop` (o Docker Desktop pede o WSL 2 e uma reinicialização); no macOS, `brew install git` e `brew install --cask docker`; no Ubuntu, `curl -fsSL https://get.docker.com | sh`. Mostre o comando e espere a pessoa aprovar. Depois de instalar o Docker Desktop, a pessoa precisa abri-lo uma vez.
+3. Descubra sozinho o que dá: `docker info`, `docker compose version`, se é um servidor (IP público, portas 80 e 443 livres: `ss -ltnp` ou `docker ps`), se já existe um proxy reverso, se há um domínio apontando para a máquina (`dig +short DOMINIO`). Pergunte só o que não dá para descobrir: onde vai rodar, o domínio e o email de contato público.
+4. Escolha o modo com a pessoa. Se ela quer só métricas, concorrência e o MCP, ou só conhecer o painel, recomende `local` (`docs/local.md`): não precisa de servidor, domínio, webhook nem publicar o app. Comentário vira DM, Chat e publicação da Agenda pedem endereço público. Modos: `domain` (servidor com domínio e portas 80/443 livres), `proxy` (já existe um proxy; use `deploy/compose.proxy-network.yml` se ele roda em Docker), `tunnel` (computador da pessoa, para testar), `cloudflare` (túnel fixo), `local` (só olhar o painel), `vercel`.
+5. **Segredos nunca passam pelo chat.** Os dois segredos do app da Meta, o token do Instagram, as chaves do OpenRouter e do Apify e a senha do painel são digitados pela própria pessoa, no terminal dela: `./scripts/setup.sh --mode MODE` (prompts ocultos) e `./scripts/iw set-token`. Os segredos gerados (`ENCRYPTION_KEY`, `MCP_TOKEN` e afins) o script cria sozinho. Para ligar um assistente ao MCP, a pessoa roda `./scripts/iw mcp-token` no terminal dela e cola no cliente (`docs/mcp.md`). Se a pessoa colar um segredo na conversa, avise para trocar.
+6. Conduza o `docs/meta-setup.md` um passo por vez, com os valores exatos de `./scripts/setup.sh --show`. O app da Meta precisa da instalação no ar antes do passo do webhook. No modo `local`, a ordem é a de `docs/local.md`: passos 1 a 3 da Meta, `setup.sh --mode local`, passos 4 e 5 (colando o token), `iw set-token`, e para aí.
    - Antes de cada passo na Meta, diga o que a pessoa vai ver e o que deve copiar; depois de cada um, peça que ela confirme e confira o que der (`docker compose ps`, `./scripts/iw doctor`).
    - Se a pessoa estiver no Windows, os scripts rodam no Git Bash ou no WSL. Confira se o Docker Desktop está aberto (`docker info`) antes do setup.
    - Para a pessoa digitar um segredo no terminal dela, diga o comando exato e espere ela voltar. Não rode você mesmo um comando que pede segredo.
-6. Termine com `./scripts/iw doctor` sem nenhuma linha `XX`, e proponha o teste de ponta a ponta: comentar uma palavra-chave de outra conta e ver a DM chegar (Diagnóstico mostra o webhook recebido). No modo `local`, o teste é outro: no painel, **Insights › Atualizar agora**, e conferir que os posts e os números aparecem. Se a pessoa usa um assistente de I.A., ofereça ligar o MCP (`docs/local.md`, seção do assistente).
-7. Não mude `ENCRYPTION_KEY` de uma instalação existente, não apague o volume `insta_watcher_data` e não publique portas da API: tudo passa pelo gateway.
+7. Termine com `./scripts/iw doctor` sem nenhuma linha `XX`, e proponha o teste de ponta a ponta: comentar uma palavra-chave de outra conta e ver a DM chegar (Diagnóstico mostra o webhook recebido). No modo `local`, o teste é outro: no painel, **Insights › Atualizar agora**, e conferir que os posts e os números aparecem. Se a pessoa usa um assistente de I.A., ofereça ligar o MCP (`docs/local.md`, seção do assistente).
+8. Não mude `ENCRYPTION_KEY` de uma instalação existente, não apague o volume `insta_watcher_data` e não publique portas da API: tudo passa pelo gateway.
+
+### Instalando numa VPS por SSH
+
+O agente roda no computador da pessoa e entra na VPS por um apelido SSH. O passo a passo para a pessoa está em `docs/vps.md`.
+
+1. **Acesso.** Peça o apelido (`ssh minha-vps`) e teste com `ssh minha-vps 'uname -a'`. Se ainda não existir, conduza os passos 1 a 3 do `docs/vps.md` (chave `ed25519` só para esta VPS, chave pública na VPS, apelido em `~/.ssh/config`). **Nunca leia, imprima, copie ou peça a chave privada** (`~/.ssh/vps_insta` e afins); a pública (`.pub`) pode.
+2. **Cada comando remoto é `ssh minha-vps '...'`**, não interativo, mostrado à pessoa antes de rodar. Nada de sessão interativa aberta pelo agente.
+3. **Conferir a máquina:** `uname -a`, `free -h` (2 GB ou mais; com menos, proponha swap), `df -h /`, `ss -ltnp` (portas 80 e 443 livres? se não, o modo é `proxy`), `docker ps` se já houver Docker.
+4. **DNS:** `dig +short DOMINIO` tem de devolver o IP da VPS antes do setup. Sem domínio, proponha `insta.IP-COM-HIFENS.sslip.io`.
+5. **Preparar:** `apt-get update && apt-get install -y git ufw`; Docker com `curl -fsSL https://get.docker.com | sh` se não houver; `ufw allow 22/tcp`, `80/tcp`, `443/tcp` e `ufw --force enable` (sempre liberar a 22 **antes** de habilitar); `git clone https://github.com/Liga-da-I-A/insta-watcher.git /opt/insta-watcher`. Lembre a pessoa de liberar as mesmas portas no firewall do painel do provedor, se houver.
+6. **Segredos:** o setup é da pessoa, no terminal dela, com `-t`: `ssh -t minha-vps "cd /opt/insta-watcher && ./scripts/setup.sh --mode domain"`. Diga o comando e espere ela voltar. O mesmo vale para `./scripts/iw set-token` e `./scripts/iw mcp-token`.
+7. **Conferir:** `curl -s https://DOMINIO/health`, `ssh minha-vps 'cd /opt/insta-watcher && ./scripts/setup.sh --show'` para as URLs da Meta, e no fim `ssh minha-vps 'cd /opt/insta-watcher && ./scripts/iw doctor'` sem linha `XX`.
+8. **Meta:** conduza `docs/meta-setup.md` como no item 6 do roteiro acima, com o login pelo botão (passo 5) e os passos 6 e 8. O teste final é o comentário de outra conta virando DM.
+9. **Endurecer** (oferecer, não impor): usuário sem root e login só por chave (`docs/deploy.md`, "Segurança do servidor"). Antes de desligar a senha, peça à pessoa para testar o login por chave numa segunda janela.
+
+## Trilha de construção
+
+A pasta `trilha/` ensina a construir, com um agente, um app do nível do insta-watcher a partir do zero, numa pasta separada da pessoa. É material de curso; o produto continua sendo o resto do repositório. Comece por `trilha/README.md`.
+
+Quando a pessoa pedir para fazer uma etapa ("faz a etapa 02 da trilha"):
+
+1. Leia `trilha/README.md` e o arquivo da etapa (`trilha/etapas/NN-*.md`) inteiro antes de agir.
+2. Trabalhe **na pasta do projeto da pessoa**, nunca neste repositório. Se não souber qual é, pergunte.
+3. Apresente o **plano** (arquivos, decisões, testes) e espere aprovação antes de escrever código.
+4. Use o código deste repositório só como **referência** (a seção "Referência no produto" de cada etapa diz onde olhar). Explique o que pegou de lá; não copie arquivos inteiros sem dizer.
+5. A etapa termina quando os **critérios de aceite** passam e os testes listados rodam verdes. Mostre a saída dos testes.
+6. Um commit por etapa, com a mensagem `etapa NN: <resumo>`, para a pessoa poder voltar (`git log`, `git revert`).
+7. As regras de segredo valem igual: chave e token só no terminal da pessoa, `.env` no `.gitignore` desde a etapa 00.
