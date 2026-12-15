@@ -97,7 +97,8 @@ quote() {
   fi
 }
 
-ORDER="COMPOSE_PROFILES SITE_ADDRESS HTTP_BIND HTTPS_BIND PUBLIC_URL ADMIN_API_HANDLER
+ORDER="COMPOSE_PROFILES SITE_ADDRESS HTTP_BIND HTTPS_BIND PUBLIC_URL ADMIN_API_HANDLER TRUSTED_PROXIES
+PANEL_ALLOWED_IPS
 CLOUDFLARE_TUNNEL_TOKEN META_APP_SECRET INSTAGRAM_APP_ID INSTAGRAM_APP_SECRET WEBHOOK_VERIFY_TOKEN
 META_GRAPH_API_VERSION LEGAL_CONTACT_EMAIL ENCRYPTION_KEY API_ADMIN_TOKEN CLICK_HASH_SALT
 SESSION_SECRET MCP_TOKEN ADMIN_PASSWORD_HASH APIFY_TOKEN OPENROUTER_API_KEY
@@ -112,7 +113,7 @@ write_env() {
     say "# Every variable is explained in .env.example."
     for key in $ORDER; do
       value="$(env_get "$key")"
-      if [ "$key" = ADMIN_API_HANDLER ] && [ -z "$value" ]; then continue; fi
+      case "$key" in ADMIN_API_HANDLER|PANEL_ALLOWED_IPS) [ -n "$value" ] || continue ;; esac
       say "$key=$(quote "$value")"
     done
     for key in $KNOWN_KEYS; do
@@ -308,6 +309,8 @@ case "$MODE" in
     env_set HTTP_BIND "0.0.0.0:80"
     env_set HTTPS_BIND "0.0.0.0:443"
     env_set PUBLIC_URL "https://$domain"
+    # Open to the internet: the client IP is the connection's, X-Forwarded-For is not trusted.
+    env_set TRUSTED_PROXIES "127.0.0.1/32"
     if [ "$MODE" = vercel ]; then
       env_set COMPOSE_PROFILES ""
       env_set ADMIN_API_HANDLER "reverse_proxy api:8000"
@@ -327,6 +330,8 @@ case "$MODE" in
     env_set PUBLIC_URL "https://$domain"
     env_set COMPOSE_PROFILES "web"
     env_set ADMIN_API_HANDLER ""
+    # Only reachable on 127.0.0.1: the proxy or tunnel in front tells us the client IP.
+    env_set TRUSTED_PROXIES "private_ranges"
     ;;
   tunnel)
     env_set SITE_ADDRESS ":80"
@@ -334,6 +339,7 @@ case "$MODE" in
     env_set HTTPS_BIND "127.0.0.1:$(( ${IW_PROXY_PORT:-8080} + 1 ))"
     env_set PUBLIC_URL ""   # read from the tunnel logs after it starts
     env_set COMPOSE_PROFILES "web,tunnel"
+    env_set TRUSTED_PROXIES "private_ranges"
     env_set ADMIN_API_HANDLER ""
     ;;
   cloudflare)
@@ -351,6 +357,7 @@ case "$MODE" in
     env_set HTTPS_BIND "127.0.0.1:8081"
     env_set PUBLIC_URL "https://$domain"
     env_set COMPOSE_PROFILES "web,named-tunnel"
+    env_set TRUSTED_PROXIES "private_ranges"
     env_set ADMIN_API_HANDLER ""
     ;;
   local)
@@ -360,6 +367,8 @@ case "$MODE" in
     env_set PUBLIC_URL ""
     env_set COMPOSE_PROFILES "web"
     env_set ADMIN_API_HANDLER ""
+    # Only reachable on 127.0.0.1: the proxy or tunnel in front tells us the client IP.
+    env_set TRUSTED_PROXIES "private_ranges"
     ;;
   *) die "unknown mode: $MODE (see --help)" ;;
 esac

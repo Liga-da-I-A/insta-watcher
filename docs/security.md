@@ -19,6 +19,8 @@ P0 antes do primeiro uso real. P1 antes de publicar o repositório.
 | 9 | Cadeia de suprimentos e CI (segredos, dependências) | P1 |
 | 10 | Defaults seguros para quem hospedar o seu | P1 |
 | 11 | Servidor MCP: token próprio, escopo sem envio de mensagem | P0 |
+| 12 | Gateway: limite por IP, painel fechado por IP, IP do cliente não forjável | P0 |
+| 13 | Contas de quem hospeda: 2FA em e-mail, Meta, provedor, domínio e GitHub | P0 |
 
 ## 1. Token e segredos
 
@@ -55,7 +57,7 @@ P0 antes do primeiro uso real. P1 antes de publicar o repositório.
 - Com o painel em container, `/api/v1` nem chega ao gateway: só o painel, na rede interna, fala com ela. Com o painel na Vercel (`ADMIN_API_HANDLER`), ela fica pública atrás do token. A Vercel não tem IP de saída fixo no plano comum, então as compensações são token forte e, se quiser mais, `/api/v1` atrás de Cloudflare Access ou de uma VPN mesh.
 - `/docs`, `/redoc` e `/openapi.json` desligados em produção. O frontend gera os tipos com `python -m app.export_openapi`, sem servidor.
 - Erros de validação da API devolvem campo, mensagem e tipo, nunca o valor recebido, porque ele pode ser um token.
-- Ainda falta o rate limit por IP e por token nas rotas `/api/v1`. Hoje a proteção é o token de 32 bytes.
+- Com o painel em container, `/api/v1` não chega ao gateway. Com o painel na Vercel, ela passa pelo limite por IP do gateway (seção 12), além do token de 32 bytes. Limite por token ainda não existe.
 - O painel só aceita `API_BASE_URL` com `https` em produção, para o token de admin nunca trafegar em claro. A exceção é um nome de serviço sem ponto (`http://api:8000`), que só existe na rede interna do Docker. Redirecionamentos da API não são seguidos, e a rota do BFF só repassa `/api/v1` (sem `login-throttle`).
 - A CSP do painel (`proxy.ts`) usa nonce por request, sem `unsafe-inline` nem `unsafe-eval` em produção, e libera imagens apenas de `self` e do CDN do Instagram. O formulário de login usa `method="post"` mesmo sem JavaScript, para a senha nunca ir parar na URL se alguém enviar antes da hidratação.
 - `/health` público devolve só `ok`. Detalhes ficam em `/api/v1/status`.
@@ -75,6 +77,8 @@ Segurança de conta inclui não mandar DM em dobro, porque isso gera denúncia d
 
 - Senha de admin com hash argon2. Limite de tentativas com atraso crescente, contado no backend (`/api/v1/login-throttle/*`, tabela `login_attempt`), porque as instâncias da Vercel não compartilham memória. O painel envia um HMAC do IP feito com `SESSION_SECRET`, nunca o IP. Cada cliente tem 3 erros livres. Depois disso, a espera dobra a partir de 1 s, até 15 min. Um contador global faz o mesmo a partir de 20 erros somados, para conter quem distribui tentativas entre muitos IPs. O preço é que um ataque assim também atrasa o login do dono. A CLI continua funcionando nesse caso.
 - Cookie de sessão `httpOnly`, `Secure`, `SameSite=Lax`, assinado, 7 dias.
+- A sessão não é guardada no servidor: não dá para derrubar uma só. Para sair de todas (notebook perdido, computador de outra pessoa), troque o `SESSION_SECRET` no `.env` (`openssl rand -hex 32`) e rode `docker compose up -d`. Na Vercel, troque a variável lá também.
+- Além do atraso por tentativa errada, o gateway limita `POST /api/login` a 10 por minuto por IP, e `PANEL_ALLOWED_IPS` pode fechar o painel para quem não está na lista (seção 12).
 - CSRF: checagem de `Origin` em toda mutação, além do `SameSite`.
 - Cabeçalhos: CSP restritiva, HSTS, `frame-ancestors 'none'`, `Referrer-Policy`, `X-Content-Type-Options`.
 - Variáveis sensíveis na Vercel sem prefixo `NEXT_PUBLIC`. Deploys de preview não recebem as variáveis de produção, ou ficam atrás de proteção de deploy.
@@ -90,10 +94,11 @@ Segurança de conta inclui não mandar DM em dobro, porque isso gera denúncia d
 ## 6. Containers e servidor
 
 - Containers como usuário não root, sistema de arquivos somente leitura exceto `/data` e `/tmp`, sem capabilities extras, limites de memória e PIDs.
-- A API não publica porta: só o gateway. Nos modos proxy, túnel e local, o gateway escuta só em `127.0.0.1`. Num servidor exposto: firewall liberando 80, 443 e SSH, SSH só por chave, fail2ban, atualizações automáticas de segurança (`docs/deploy.md`).
+- A API não publica porta: só o gateway. Nos modos proxy, túnel e local, o gateway escuta só em `127.0.0.1`.
+- Numa VPS, a blindagem é passo obrigatório da instalação (`docs/vps.md`, passo 6, e o roteiro do agente no `AGENTS.md`): usuário sem root com chave, `PermitRootLogin no` e `PasswordAuthentication no` num arquivo `00-` (no SSH vale a primeira regra lida), fail2ban no `sshd`, `unattended-upgrades`, firewall com 22, 80 e 443. O agente que instala por SSH nunca lê a chave privada e não desliga o root antes de a pessoa testar o usuário novo.
 - Imagem com versão fixa e varredura (Trivy). Dependências travadas em `uv.lock` e `pnpm-lock.yaml`.
-- Backup do SQLite inclui token criptografado e dados pessoais. Criptografe o backup e guarde a chave separada. Teste a restauração.
-- `--proxy-headers` confia no `X-Forwarded-For` de quem está na rede interna (o gateway e o painel). O Caddy sobrescreve o cabeçalho com o IP real de quem chegou, então ele não é forjável de fora.
+- Backup do SQLite inclui token criptografado e dados pessoais. O `scripts/backup.sh` cifra por padrão (AES-256, senha por PBKDF2 com 600 mil rodadas, `openssl`), sem gravar a cópia em claro no disco; a senha vai ao `openssl` por descritor de arquivo, nunca como argumento. Guarde a senha separada do backup, o backup fora do servidor, e teste a restauração (`--decrypt`).
+- `--proxy-headers` confia no `X-Forwarded-For` de quem está na rede interna (o gateway e o painel). O Caddy só repassa um `X-Forwarded-For` recebido se a conexão veio de `TRUSTED_PROXIES`; de qualquer outro, ele escreve o IP real de quem chegou. Com domínio próprio, ninguém de fora está nessa lista (seção 12).
 
 ## 7. Dados pessoais (LGPD)
 
@@ -124,9 +129,10 @@ Comentário, username e ID de pessoa são dados pessoais. Quem hospeda é o cont
 
 ## 9. Cadeia de suprimentos e CI
 
-- CI com lint, tipos, testes, `pip-audit`, `pnpm audit`, gitleaks.
-- Dependabot ou Renovate. GitHub Actions fixadas por SHA.
-- CodeQL no repositório público.
+- CI em `.github/workflows/ci.yml`: lint, tipos e testes do backend e do frontend; gitleaks em todo o histórico; `pip-audit` sobre as versões travadas e `pnpm audit` das dependências de produção; e o `caddy validate` do Caddyfile na imagem do gateway. Actions fixadas por SHA, permissão só de leitura.
+- Dependabot (`.github/dependabot.yml`) semanal para Python, npm, imagens Docker e Actions. `typescript` e `eslint` fixados de propósito ficam fora das atualizações maiores.
+- O Caddy e o módulo de limite do gateway são fixados à mão em `deploy/gateway/Dockerfile` (versão e commit).
+- CodeQL: ainda não ligado. Pode ser ativado nas configurações do repositório (Code scanning, setup padrão).
 - Revisão manual de qualquer PR que toque auth, criptografia, assinatura ou cliente da Meta.
 
 ## 10. Defaults seguros para quem hospedar
@@ -153,8 +159,36 @@ Comentário, username e ID de pessoa são dados pessoais. Quem hospeda é o cont
 | Corpo gigante ou conexão presa | 256 KB no SDK, 1 MB no gateway. Modo sem estado com respostas JSON: `GET /mcp` dá 405, nada fica aberto |
 | DNS rebinding | A checagem de `Host`/`Origin` do SDK fica desligada porque toda requisição precisa do token, que uma página maliciosa não tem |
 | Rastrear o que o assistente fez | Toda escrita gera evento operacional com origem `MCP`, só com ids e estados |
+| Chamadas em massa | Limite por IP no gateway: 120 por minuto (`RATE_LIMIT_MCP`), 429 acima disso |
 
-Fica para depois: OAuth (para clientes que não aceitam cabeçalho fixo e para tokens com escopo e validade), rate limit por token e um token só de leitura.
+Fica para depois: OAuth (para clientes que não aceitam cabeçalho fixo e para tokens com escopo e validade), limite por token e um token só de leitura.
+
+## 12. Gateway
+
+O gateway é a única porta da instalação. Ele é o Caddy com o módulo `caddy-ratelimit` (`deploy/gateway/Dockerfile`, versão e commit fixados) e a configuração em `deploy/Caddyfile`.
+
+| Ameaça | Controle |
+|---|---|
+| Robô tentando senha do painel | `POST /api/login`: 10 por minuto por IP no gateway, mais o atraso crescente por erro contado na API (seção 5) |
+| Varredura e requisições em massa | Limite por IP e por tipo de rota (painel 600/min, `/mcp` 120, rotas públicas 300, webhook 1200), 429 com `Retry-After`. Valores no `.env` (`RATE_LIMIT_*`, `docs/deploy.md`) |
+| Bloquear a Meta por engano | O limite do `/webhook` é folgado e separado do resto; a idempotência protege contra repetição |
+| Painel exposto a qualquer um | `PANEL_ALLOWED_IPS` (opcional): fora da lista, 403 no painel e no login. Webhook, páginas legais, `/media` e `/mcp` continuam abertos. Não vale para o painel na Vercel, que não passa pelo gateway |
+| Forjar o IP com `X-Forwarded-For` para fugir do limite ou entrar na lista | O IP vem da conexão; o cabeçalho só é aceito de `TRUSTED_PROXIES`. Com domínio próprio, só `127.0.0.1/32`. Atrás de proxy ou túnel, as faixas privadas, porque ali o gateway escuta só em `127.0.0.1` |
+| Corpo gigante | Limite por rota: 1 MB no geral, 9 MB na imagem, 320 MB no vídeo |
+| Rotas internas expostas | Só o painel, `/webhook`, `/mcp`, `/media/*` e as páginas legais passam. `/api/v1` responde 404 (exceto com o painel na Vercel) e `/docs` também |
+
+Limites conhecidos:
+- O contador vive na memória do Caddy: zera quando o gateway reinicia.
+- Com domínio próprio e cliente em IPv6, o Docker pode entregar a conexão com o IP da própria rede dele; esses clientes dividem um contador, e ficam fora de `PANEL_ALLOWED_IPS` (falha fechada).
+- Não segura ataque distribuído de volume (DDoS). Para isso, uma camada na frente (proxy da Cloudflare).
+
+## 13. Contas de quem hospeda
+
+O elo mais fraco costuma ser a conta, não o código. Quem entra no e-mail recupera a senha de tudo; quem entra na Meta mexe no app; quem entra no provedor abre o console da VPS.
+
+- 2FA por aplicativo autenticador (não SMS) em: e-mail, Facebook/Meta, provedor da VPS, registro do domínio (e Cloudflare, se usar) e GitHub.
+- Senha do painel longa e única, no gerenciador de senhas, junto com a senha do backup e uma cópia do `.env`.
+- Chave SSH só para a VPS do insta-watcher. Para cortar um acesso, apague a linha em `~/.ssh/authorized_keys`.
 
 ## Checklist antes de publicar o repositório
 

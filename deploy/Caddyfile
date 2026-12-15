@@ -8,9 +8,22 @@
 #
 # SITE_ADDRESS: a domain gets an automatic HTTPS certificate (ports 80 and 443 must reach this
 # container); ":80" serves plain HTTP for a proxy or a tunnel in front.
+#
+# Protection at the door (docs/security.md, "Gateway"):
+# - rate limits per client IP, per kind of route (RATE_LIMIT_*, requests per minute). Over the
+#   limit: 429 with Retry-After. The webhook limit is loose on purpose: blocking Meta stops the
+#   automation. Needs the gateway image with the rate limit module (deploy/gateway/Dockerfile).
+# - PANEL_ALLOWED_IPS (optional): IPs or ranges allowed to open the dashboard and log in.
+#   Anyone else gets 403. Meta's routes (/webhook, legal pages, /media) and /mcp (token) stay open.
+# - TRUSTED_PROXIES: who may tell us the client IP in X-Forwarded-For. With a domain, nobody
+#   but loopback (the client IP is the connection's). Behind a proxy or tunnel, the private
+#   ranges, because the gateway only listens on 127.0.0.1 there (scripts/setup.sh sets it).
 
 {
 	admin off
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+	}
 }
 
 {$SITE_ADDRESS::80} {
@@ -30,6 +43,50 @@
 	@not_upload not path /api/bff/api/v1/schedule/media /api/bff/api/v1/schedule/videos
 	request_body @not_upload {
 		max_size 1MB
+	}
+
+	rate_limit {
+		zone login {
+			match {
+				method POST
+				path /api/login
+			}
+			key {client_ip}
+			events {$RATE_LIMIT_LOGIN:10}
+			window 1m
+		}
+		zone mcp {
+			match {
+				path /mcp
+			}
+			key {client_ip}
+			events {$RATE_LIMIT_MCP:120}
+			window 1m
+		}
+		zone webhook {
+			match {
+				path /webhook
+			}
+			key {client_ip}
+			events {$RATE_LIMIT_WEBHOOK:1200}
+			window 1m
+		}
+		zone media {
+			match {
+				path /media/* /privacy /terms /data-deletion /health
+			}
+			key {client_ip}
+			events {$RATE_LIMIT_PUBLIC:300}
+			window 1m
+		}
+		zone panel {
+			match {
+				not path /webhook /health /privacy /terms /data-deletion /media/* /mcp /api/login /_next/static/*
+			}
+			key {client_ip}
+			events {$RATE_LIMIT_PANEL:600}
+			window 1m
+		}
 	}
 
 	# /media/*: where Meta downloads a scheduled post's image or video, only while it is
@@ -56,6 +113,8 @@
 	}
 
 	handle {
+		@not_allowed not client_ip {$PANEL_ALLOWED_IPS:0.0.0.0/0 ::/0}
+		respond @not_allowed 403
 		reverse_proxy web:3000
 	}
 }

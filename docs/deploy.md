@@ -171,33 +171,75 @@ docker compose up -d --build
 docker compose restart gateway
 ```
 
+O `--build` também monta de novo a imagem do gateway quando o `deploy/gateway/Dockerfile` muda (versão do Caddy ou do módulo de limite).
+
 O `restart gateway` faz o Caddy ler o `deploy/Caddyfile` de novo: ele roda sem API de administração, então não recarrega sozinho, e o Compose não recria o container quando só esse arquivo mudou. Sem isso, uma atualização que mexe em rotas ou limites (o `/mcp`, o upload de vídeo) fica sem efeito. As migrações do banco rodam no boot da API. O `.env` e o volume do banco não são tocados.
 
 ## Backup
 
-O banco é um arquivo SQLite no volume `insta_watcher_data`. Ele guarda o token (criptografado) e dados pessoais (quem comentou, conversas).
+O banco é um arquivo SQLite no volume `insta_watcher_data`. Ele guarda o token (criptografado) e dados pessoais (quem comentou, conversas). Por isso o backup sai cifrado com uma senha, e a cópia em claro nunca passa pelo disco do servidor.
 
 ```sh
-./scripts/backup.sh       # cópia consistente em backups/, com a API no ar
+./scripts/backup.sh                       # pede a senha (2 vezes) e grava backups/insta-watcher-DATA.db.enc
+./scripts/backup.sh --decrypt backups/insta-watcher-DATA.db.enc   # pede a senha e grava o .db ao lado
 ```
 
-Guarde o backup **junto com o `.env`**: sem a mesma `ENCRYPTION_KEY`, o token dentro dele não abre (aí basta colar o token de novo). Para restaurar: `docker compose down`, copie o arquivo para o volume (`docker run --rm -v insta_watcher_data:/data -v "$PWD/backups:/b" alpine cp /b/ARQUIVO.db /data/app.db`), `docker compose up -d`.
+A cifra é AES-256 com a senha derivada por PBKDF2 (600 mil rodadas), pelo `openssl`. Senha com pelo menos 12 caracteres, guardada no gerenciador de senhas. Sem ela, o backup não abre.
+
+Guarde o backup **junto com o `.env`**, e os dois **fora do servidor**: sem a mesma `ENCRYPTION_KEY`, o token dentro do banco não abre (aí basta colar o token de novo).
+
+**Automático (cron):** grave a senha num arquivo só seu e aponte para ele.
+
+```sh
+install -m 600 /dev/null ~/.iw-backup-pass && nano ~/.iw-backup-pass     # a senha, uma linha
+crontab -e
+# 30 3 * * * cd /opt/insta-watcher && BACKUP_PASSPHRASE_FILE=$HOME/.iw-backup-pass ./scripts/backup.sh >/dev/null
+```
+
+Copie os `.db.enc` para fora da VPS de tempos em tempos (`scp minha-vps:/opt/insta-watcher/backups/*.enc .`). Backup que só existe no mesmo servidor some junto com ele.
+
+**Restaurar:** `./scripts/backup.sh --decrypt ARQUIVO.db.enc`, depois `docker compose down`, copie o `.db` para o volume (`docker run --rm -v insta_watcher_data:/data -v "$PWD/backups:/b" alpine cp /b/ARQUIVO.db /data/app.db`), `docker compose up -d` e apague o `.db` em claro.
 
 ## Segurança do servidor
 
-Num servidor exposto à internet, o básico:
+Numa VPS, a blindagem é obrigatória e está passo a passo em `docs/vps.md`, passo 6: usuário sem root com chave, root e senha desligados no SSH, `fail2ban`, atualizações automáticas e firewall com 22, 80 e 443. Em resumo:
 
 ```sh
-# usuário sem root com sua chave SSH, depois:
-sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin no/; s/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
-systemctl reload ssh
-apt install -y ufw fail2ban unattended-upgrades
+# /etc/ssh/sshd_config.d/00-insta-watcher.conf (00: no SSH vale a primeira regra lida)
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+MaxAuthTries 3
+# depois: sshd -t && systemctl reload ssh  (teste o login por chave numa segunda janela antes)
+
+apt install -y ufw fail2ban python3-systemd unattended-upgrades
 ufw default deny incoming && ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw enable
 ```
 
 - Estar no grupo `docker` equivale a ter root. Proteja quem tem acesso.
 - Porta publicada por container passa por cima do `ufw`. No insta-watcher só o gateway publica, e nos modos `proxy`, `tunnel` e `local` só em `127.0.0.1`.
 - Os containers rodam com sistema de arquivos só leitura, sem capabilities e com limite de memória.
+- **2FA** no e-mail, na Meta, no provedor da VPS, no registro do domínio e no GitHub.
+
+### Na porta: limite por IP e painel fechado
+
+O gateway é o Caddy com o módulo [caddy-ratelimit](https://github.com/mholt/caddy-ratelimit) (`deploy/gateway/Dockerfile`, montado no `docker compose up --build`). Limites por IP, por minuto, ajustáveis no `.env`:
+
+| Rotas | Variável | Padrão |
+|---|---|---|
+| `POST /api/login` | `RATE_LIMIT_LOGIN` | 10 |
+| painel (fora os arquivos estáticos) | `RATE_LIMIT_PANEL` | 600 |
+| `/mcp` | `RATE_LIMIT_MCP` | 120 |
+| `/media/*`, páginas legais, `/health` | `RATE_LIMIT_PUBLIC` | 300 |
+| `/webhook` | `RATE_LIMIT_WEBHOOK` | 1200 (folgado: bloquear a Meta derruba a automação) |
+
+Acima do limite, `429` com `Retry-After`. O login ainda tem o atraso crescente por tentativa errada, contado na API (`docs/security.md`, "Dashboard").
+
+`PANEL_ALLOWED_IPS` (opcional, IPs ou faixas separados por espaço) fecha o painel e o login para quem não está na lista (`403`). Webhook, páginas legais, `/media` e `/mcp` continuam abertos. Só use com IP fixo ou VPN.
+
+O IP do cliente vem da conexão. `X-Forwarded-For` só é aceito de quem está em `TRUSTED_PROXIES`, que o setup define pelo modo: ninguém de fora com domínio próprio, as faixas privadas atrás de proxy ou túnel (onde o gateway só escuta em `127.0.0.1`). Assim, ninguém escapa do limite nem entra na lista mandando o cabeçalho.
+
+Limite do limite: ele segura abuso e robô, não um ataque distribuído de volume (DDoS). Para isso, o caminho é uma camada na frente, como o proxy da Cloudflare.
 
 Conferir de fora da máquina:
 
@@ -205,6 +247,7 @@ Conferir de fora da máquina:
 curl -s https://insta.seudominio.com/health                                  # {"status":"ok"}
 curl -s -o /dev/null -w '%{http_code}\n' https://insta.seudominio.com/api/v1/status  # 404
 curl -s -o /dev/null -w '%{http_code}\n' -d '{}' https://insta.seudominio.com/webhook # 401
+ssh -i ~/.ssh/vps_insta root@IP_DA_VPS                                      # recusado
 ```
 
 ## Desenvolvimento sem Docker

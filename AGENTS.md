@@ -57,7 +57,7 @@ frontend/
   tests/               # vitest: sessão, origem, BFF, login, proxy, regras puras
   proxy.ts             # Next 16 chama de proxy o que antes era middleware: CSP com nonce e sessão
   Dockerfile           # painel em container (Next standalone)
-deploy/                # Caddyfile do gateway e o compose extra para proxy em Docker
+deploy/                # Caddyfile do gateway (limite por IP, PANEL_ALLOWED_IPS), gateway/Dockerfile (Caddy + caddy-ratelimit) e o compose extra para proxy em Docker
 trilha/                # trilha de construção: o app do zero, uma etapa por arquivo (seção "Trilha de construção")
 scripts/               # setup.sh (instalação), iw (CLI no container), backup.sh
 docker-compose.yml     # api, web, gateway e túneis opcionais (docs/deploy.md)
@@ -76,11 +76,12 @@ Instalação e operação (Docker, qualquer máquina; `docs/deploy.md`):
 - `./scripts/iw doctor` confere a instalação e diz o próximo passo de cada pendência. Sai com código 1 enquanto falta algo obrigatório.
 - `./scripts/iw set-token`, `./scripts/iw subscribe`, `./scripts/iw --help` a CLI de operação dentro do container.
 - `docker compose up -d --build && docker compose restart gateway` sobe ou atualiza (o restart faz o Caddy reler o `deploy/Caddyfile`). `docker compose logs -f api` acompanha. As migrações rodam no boot.
-- `./scripts/backup.sh` copia o banco para `backups/` com a API no ar.
+- `./scripts/backup.sh` copia o banco para `backups/` com a API no ar, cifrado com uma senha (`*.db.enc`). `--decrypt ARQUIVO` abre; `BACKUP_PASSPHRASE_FILE` para rodar sem terminal (cron).
 
 Repositório (uma vez por clone):
 
 - `git config core.hooksPath .githooks` ativa o pre-commit com gitleaks.
+- O CI (`.github/workflows/ci.yml`) roda lint, tipos e testes do backend e do frontend, gitleaks no histórico, `pip-audit` e `pnpm audit`, e valida o Caddyfile na imagem do gateway. Mudança no gateway: `docker compose build gateway` e o mesmo `caddy validate` do CI.
 
 Backend (`cd backend`):
 
@@ -179,17 +180,25 @@ Para um agente (Claude Code, Codex, Cursor e afins) instalar o insta-watcher par
 
 ### Instalando numa VPS por SSH
 
-O agente roda no computador da pessoa e entra na VPS por um apelido SSH. O passo a passo para a pessoa está em `docs/vps.md`.
+O agente roda no computador da pessoa e entra na VPS por um apelido SSH. O passo a passo para a pessoa, com todos os comandos, está em `docs/vps.md`: siga a ordem de lá.
 
 1. **Acesso.** Peça o apelido (`ssh minha-vps`) e teste com `ssh minha-vps 'uname -a'`. Se ainda não existir, conduza os passos 1 a 3 do `docs/vps.md` (chave `ed25519` só para esta VPS, chave pública na VPS, apelido em `~/.ssh/config`). **Nunca leia, imprima, copie ou peça a chave privada** (`~/.ssh/vps_insta` e afins); a pública (`.pub`) pode.
 2. **Cada comando remoto é `ssh minha-vps '...'`**, não interativo, mostrado à pessoa antes de rodar. Nada de sessão interativa aberta pelo agente.
 3. **Conferir a máquina:** `uname -a`, `free -h` (2 GB ou mais; com menos, proponha swap), `df -h /`, `ss -ltnp` (portas 80 e 443 livres? se não, o modo é `proxy`), `docker ps` se já houver Docker.
 4. **DNS:** `dig +short DOMINIO` tem de devolver o IP da VPS antes do setup. Sem domínio, proponha `insta.IP-COM-HIFENS.sslip.io`.
-5. **Preparar:** `apt-get update && apt-get install -y git ufw`; Docker com `curl -fsSL https://get.docker.com | sh` se não houver; `ufw allow 22/tcp`, `80/tcp`, `443/tcp` e `ufw --force enable` (sempre liberar a 22 **antes** de habilitar); `git clone https://github.com/Liga-da-I-A/insta-watcher.git /opt/insta-watcher`. Lembre a pessoa de liberar as mesmas portas no firewall do painel do provedor, se houver.
-6. **Segredos:** o setup é da pessoa, no terminal dela, com `-t`: `ssh -t minha-vps "cd /opt/insta-watcher && ./scripts/setup.sh --mode domain"`. Diga o comando e espere ela voltar. O mesmo vale para `./scripts/iw set-token` e `./scripts/iw mcp-token`.
-7. **Conferir:** `curl -s https://DOMINIO/health`, `ssh minha-vps 'cd /opt/insta-watcher && ./scripts/setup.sh --show'` para as URLs da Meta, e no fim `ssh minha-vps 'cd /opt/insta-watcher && ./scripts/iw doctor'` sem linha `XX`.
-8. **Meta:** conduza `docs/meta-setup.md` como no item 6 do roteiro acima, com o login pelo botão (passo 5) e os passos 6 e 8. O teste final é o comentário de outra conta virando DM.
-9. **Endurecer** (oferecer, não impor): usuário sem root e login só por chave (`docs/deploy.md`, "Segurança do servidor"). Antes de desligar a senha, peça à pessoa para testar o login por chave numa segunda janela.
+5. **Preparar** (`docs/vps.md`, passo 5): pacotes, Docker, firewall (`ufw allow 22/tcp` **antes** de `ufw --force enable`). Lembre a pessoa de liberar as mesmas portas no firewall do painel do provedor, se houver.
+6. **Blindar, obrigatório** (`docs/vps.md`, passo 6), nesta ordem e sem pular:
+   1. criar o usuário `deploy` com a mesma chave, no grupo `docker`, e `/opt/insta-watcher` dele;
+   2. **parar e pedir à pessoa** que teste `ssh -i ~/.ssh/vps_insta deploy@IP` numa segunda janela e troque `User root` por `User deploy` no `~/.ssh/config`. Não siga sem a confirmação dela;
+   3. desligar root e senha em `/etc/ssh/sshd_config.d/00-insta-watcher.conf`, sempre com `sshd -t` antes do `reload`;
+   4. fail2ban no `sshd` e `unattended-upgrades`;
+   5. conferir: `sshd -T` com `permitrootlogin no` e `passwordauthentication no`, `fail2ban-client status sshd`, `ufw status`.
+
+   Se a VPS já tiver um usuário sem root com chave, use-o no lugar do `deploy`. Se algo falhar no meio, pare e explique o acesso de emergência (console web do provedor).
+7. **Instalar como `deploy`:** `git clone https://github.com/Liga-da-I-A/insta-watcher.git /opt/insta-watcher`. O setup é da pessoa, no terminal dela, com `-t`: `ssh -t minha-vps "cd /opt/insta-watcher && ./scripts/setup.sh --mode domain"`. Diga o comando e espere ela voltar. O mesmo vale para `./scripts/iw set-token`, `./scripts/iw mcp-token` e `./scripts/backup.sh` (pede a senha do backup).
+8. **Conferir:** `curl -s https://DOMINIO/health`, `ssh minha-vps 'cd /opt/insta-watcher && ./scripts/setup.sh --show'` para as URLs da Meta, e no fim `ssh minha-vps 'cd /opt/insta-watcher && ./scripts/iw doctor'` sem linha `XX`.
+9. **Meta:** conduza `docs/meta-setup.md` como no item 6 do roteiro acima, com o login pelo botão (passo 5) e os passos 6 e 8. O teste final é o comentário de outra conta virando DM.
+10. **Fechar:** ofereça `PANEL_ALLOWED_IPS` se a pessoa tiver IP fixo (`docs/vps.md`, "Painel só para os seus IPs"), lembre o 2FA nas contas (e-mail, Meta, provedor, domínio, GitHub) e o primeiro backup cifrado.
 
 ## Trilha de construção
 

@@ -1,0 +1,25 @@
+# Weekly update pull requests. Anything touching auth, crypto or the Meta client gets a manual
+# review (docs/security.md). The gateway's Caddy and rate limit module are pinned by hand in
+# deploy/gateway/Dockerfile.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    ignore:
+      # Pinned on purpose (AGENTS.md, "Frontend").
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+  - package-ecosystem: docker
+    directories: [/backend, /frontend, /deploy/gateway]
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

@@ -30,7 +30,7 @@ O caminho mais curto: tudo no seu computador, sem servidor, sem domínio e sem p
 
 ## No ar, numa VPS
 
-Para o comentário virar DM, o Chat responder e a Agenda publicar sozinha, a instalação precisa de endereço público. Numa VPS com Ubuntu e 2 GB, um agente de código instala por SSH a partir do seu computador: você cria uma chave só para a VPS, dá um apelido (`ssh minha-vps`) e pede. Os segredos você digita no seu terminal. Passo a passo: `docs/vps.md`.
+Para o comentário virar DM, o Chat responder e a Agenda publicar sozinha, a instalação precisa de endereço público. Numa VPS com Ubuntu e 2 GB, um agente de código instala por SSH a partir do seu computador: você cria uma chave só para a VPS, dá um apelido (`ssh minha-vps`) e pede. Os segredos você digita no seu terminal. A instalação já blinda a VPS (usuário sem root, SSH só por chave, fail2ban, atualizações automáticas), e o gateway limita requisições por IP e pode fechar o painel para os seus IPs. Passo a passo: `docs/vps.md`; o que protege o quê: `docs/security.md`.
 
 ## Instalar
 
