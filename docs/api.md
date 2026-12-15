@@ -78,12 +78,24 @@ Leem as tabelas `competitor*` (`docs/architecture.md`, seção Concorrência). A
 
 | Rota | Função |
 |---|---|
-| `GET /competitors` | `collect_enabled` e `classify_enabled` (se `APIFY_TOKEN` e `OPENROUTER_API_KEY` existem), `running`, última coleta, posts esperando classificação, custo acumulado do JEV, a taxonomia (perguntas e rótulos), cada perfil com números, rótulos e até 24 posts (legenda cortada em 500 caracteres, engajamento e desempenho), e `niche` (desempenho mediano por opção) |
+| `GET /competitors` | `collect_enabled` e `classify_enabled` (se Apify e OpenRouter estão conectados, pelo painel ou pelo `.env`), `running`, última coleta, posts esperando classificação, custo acumulado do JEV, a taxonomia (perguntas e rótulos), cada perfil com números, rótulos e até 24 posts (legenda cortada em 500 caracteres, engajamento e desempenho), e `niche` (desempenho mediano por opção) |
 | `POST /competitors` | 201. Corpo `{"username"}`: aceita `@user`, `user` ou o link do perfil. 422 se não for um username, 409 se já existe ou passou de `COMPETITORS_MAX` |
 | `DELETE /competitors/{id}` | 204. Remove o perfil e os posts dele. 404 se não existe |
-| `POST /competitors/scan` | 202. Coleta todos os perfis de novo agora e classifica o que for novo (`{"started": false}` se já houver uma rodando). 409 sem `APIFY_TOKEN` |
+| `POST /competitors/scan` | 202. Coleta todos os perfis de novo agora e classifica o que for novo (`{"started": false}` se já houver uma rodando). 409 sem o Apify conectado |
 | `GET /competitors/report` | `enabled`, `running` e o relatório mais recente (ou `null`) |
-| `POST /competitors/report` | 202. Começa um relatório com `COMPETITORS_REPORT_MODEL`. 409 sem `OPENROUTER_API_KEY` ou sem nenhum concorrente coletado |
+| `POST /competitors/report` | 202. Começa um relatório com `COMPETITORS_REPORT_MODEL`. 409 sem o OpenRouter conectado ou sem nenhum concorrente coletado |
+
+### Serviços opcionais (Apify e OpenRouter)
+
+`docs/integrations.md`. `{provider}` é `apify` ou `openrouter`. Nenhuma rota devolve a chave.
+
+| Rota | Função |
+|---|---|
+| `GET /integrations` | Para cada serviço: `connected`, `source` (`login`, `pasted`, `env` ou `null`), `label`, `connected_at` |
+| `POST /integrations/{provider}/login/start` | Corpo `{"redirect_uri", "state", "code_challenge"}` (PKCE S256). Devolve `authorize_url`. No Apify, registra o cliente na primeira vez. 422 se o retorno não é desse serviço ou não é HTTPS fora de localhost |
+| `POST /integrations/{provider}/login/exchange` | Corpo `{"redirect_uri", "code", "code_verifier"}`. Troca o código, confere a chave no serviço e guarda cifrada. 422 se o serviço recusar |
+| `PUT /integrations/{provider}/key` | Corpo `{"key"}`. Confere no serviço e guarda cifrada. 422 se recusada |
+| `DELETE /integrations/{provider}` | Apaga a chave do painel; a do `.env`, se houver, volta a valer |
 
 ### Agenda
 

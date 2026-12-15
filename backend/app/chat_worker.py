@@ -9,6 +9,7 @@ retried; anything ambiguous is UNCONFIRMED and never sent again on its own.
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -141,12 +142,15 @@ class ChatWorker:
         sf: async_sessionmaker[AsyncSession],
         settings: Settings,
         meta: MetaClient,
-        router: OpenRouterClient | None,
+        router: OpenRouterClient | Callable[[], OpenRouterClient | None] | None,
     ) -> None:
         self._sf = sf
         self._settings = settings
         self._meta = meta
-        self._router = router
+        # A getter in the app (app.integrations: the key can be connected while it runs).
+        self._router_of: Callable[[], OpenRouterClient | None] = (
+            router if callable(router) else (lambda: router)
+        )
         # Contacts whose @ lookup failed, and when: tried again after USERNAME_RETRY.
         self._username_tries: dict[int, datetime] = {}
 
@@ -376,7 +380,8 @@ class ChatWorker:
                 handoff=handoff,
                 cost_usd=payload.get("cost_usd"),
             )
-        if self._router is None or not config.ai_enabled:
+        router = self._router_of()
+        if router is None or not config.ai_enabled:
             raise Skip("AI switched off")
         now = utcnow()
         async with self._sf() as session:
@@ -422,7 +427,7 @@ class ChatWorker:
             config, account.username if account else "", flows, history
         )
         model = config.ai_model or self._settings.chat_ai_model
-        result = await chat_ai.generate(self._router, model, messages)
+        result = await chat_ai.generate(router, model, messages)
         if result.handoff:
             return Outgoing(
                 text=config.handoff_message,

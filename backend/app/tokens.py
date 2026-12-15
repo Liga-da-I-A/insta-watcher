@@ -38,12 +38,13 @@ class TokenDecryptError(Exception):
 
 
 class TokenCipher:
-    def __init__(self, key_hex: str) -> None:
+    def __init__(self, key_hex: str, aad: bytes = _AAD) -> None:
         self._aead = AESGCM(bytes.fromhex(key_hex))
+        self._aad = aad
 
     def encrypt(self, token: str) -> bytes:
         nonce = os.urandom(_NONCE_BYTES)
-        return _VERSION + nonce + self._aead.encrypt(nonce, token.encode(), _AAD)
+        return _VERSION + nonce + self._aead.encrypt(nonce, token.encode(), self._aad)
 
     def decrypt(self, blob: bytes) -> str:
         if not blob.startswith(_VERSION):
@@ -51,7 +52,7 @@ class TokenCipher:
         nonce = blob[len(_VERSION) : len(_VERSION) + _NONCE_BYTES]
         ciphertext = blob[len(_VERSION) + _NONCE_BYTES :]
         try:
-            return self._aead.decrypt(nonce, ciphertext, _AAD).decode()
+            return self._aead.decrypt(nonce, ciphertext, self._aad).decode()
         except InvalidTag:
             raise TokenDecryptError("token does not decrypt with ENCRYPTION_KEY") from None
 

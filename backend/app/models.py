@@ -145,6 +145,35 @@ class Account(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)
 
 
+class Integration(Base):
+    """A key for an optional service (Apify, OpenRouter) connected from the dashboard, by its
+    login button or pasted there. Stored encrypted; it wins over the one in the .env."""
+
+    __tablename__ = "integration"
+
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True)
+    secret_encrypted: Mapped[bytes] = mapped_column(LargeBinary)
+    # Apify login only: the refresh token, when the access token expires, and the OAuth client.
+    refresh_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    client_id: Mapped[str | None] = mapped_column(String(128))
+    method: Mapped[str] = mapped_column(String(8))  # "login" or "pasted"
+    label: Mapped[str | None] = mapped_column(String(128))
+    connected_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class OAuthClient(Base):
+    """An OAuth client this instance registered with a provider (Apify registers clients on
+    request, one per return address). Public: no secret, PKCE protects the login."""
+
+    __tablename__ = "oauth_client"
+
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True)
+    redirect_uri: Mapped[str] = mapped_column(String(300), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
 class Campaign(Base):
     __tablename__ = "campaign"
 

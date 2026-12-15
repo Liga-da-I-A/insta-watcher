@@ -7,7 +7,6 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcon
 import httpx
 from fastapi import FastAPI
 
-from app.apify import ApifyClient
 from app.chat_worker import ChatWorker
 from app.chat_worker import recover_stale as recover_chat_outbox
 from app.competitors import fail_stale_reports, run_competitors
@@ -16,19 +15,19 @@ from app.db import create_engine, create_session_factory
 from app.dispatcher import dispatch_pending
 from app.errors import install_error_handlers
 from app.insights import sync_insights
+from app.integrations import Integrations
 from app.logging_setup import install_redaction
 from app.loops import LoopGroup, run_periodic
 from app.maintenance import run_maintenance
 from app.matching import KeywordMatcher
 from app.mcp_server import mount_mcp
 from app.meta.client import MetaClient
-from app.openrouter import OpenRouterClient
 from app.publisher import Publisher
 from app.publisher import recover_stale as recover_publishing
 from app.queue import recover_stale
 from app.ratelimit import RateLimiter
 from app.reconciler import reconcile
-from app.routers import admin, chat, competitors, insights, legal, posts, public
+from app.routers import admin, chat, competitors, insights, integrations, legal, posts, public
 from app.worker import Worker
 
 
@@ -62,19 +61,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         insights_lock = asyncio.Lock()
         app.state.insights_lock = insights_lock
         app.state.insights_task = None
-        # Competitor analysis: each client exists only when its key is set.
-        apify = (
-            ApifyClient(http, settings.apify_token.get_secret_value())
-            if settings.apify_token
-            else None
-        )
-        openrouter = (
-            OpenRouterClient(http, settings.openrouter_api_key.get_secret_value())
-            if settings.openrouter_api_key
-            else None
-        )
-        app.state.apify = apify
-        app.state.openrouter = openrouter
+        # Apify and OpenRouter: each client exists only when its key is set, in the .env or
+        # connected from the dashboard (app.integrations). Read live, never kept aside.
+        keys = Integrations(http, settings, session_factory)
+        await keys.load()
+        app.state.integrations = keys
         competitors_lock = asyncio.Lock()
         app.state.competitors_lock = competitors_lock
         app.state.competitors_task = None
@@ -90,7 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             worker = Worker(session_factory, settings, meta, limiter)
 
             async def dispatcher_step() -> None:
-                ai_available = settings.openrouter_api_key is not None
+                ai_available = keys.openrouter is not None
                 if await dispatch_pending(session_factory, matcher, ai_available=ai_available):
                     worker_wake.set()
                     chat_wake.set()
@@ -122,7 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "worker", settings.worker_interval_seconds, worker_step, wake=worker_wake
                 ),
             )
-            chat_worker = ChatWorker(session_factory, settings, meta, openrouter)
+            chat_worker = ChatWorker(session_factory, settings, meta, lambda: keys.openrouter)
 
             async def chat_step() -> None:
                 await chat_worker.run_until_idle()
@@ -161,20 +152,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 run_periodic("insights", settings.insights_sync_interval_seconds, insights_step),
             )
             await fail_stale_reports(session_factory)
-            if apify is not None or openrouter is not None:
 
-                async def competitors_step() -> None:
-                    if competitors_lock.locked():
-                        return
-                    async with competitors_lock:
-                        await run_competitors(session_factory, settings, apify, openrouter)
+            async def competitors_step() -> None:
+                # Idle until a key exists; a key connected later starts it without a restart.
+                if competitors_lock.locked() or (keys.apify is None and keys.openrouter is None):
+                    return
+                async with competitors_lock:
+                    await run_competitors(session_factory, settings, keys.apify, keys.openrouter)
 
-                loops.start(
-                    "competitors",
-                    run_periodic(
-                        "competitors", settings.competitors_interval_seconds, competitors_step
-                    ),
-                )
+            loops.start(
+                "competitors",
+                run_periodic(
+                    "competitors", settings.competitors_interval_seconds, competitors_step
+                ),
+            )
             loops.start(
                 "maintenance",
                 run_periodic(
@@ -215,6 +206,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(competitors.router)
     app.include_router(chat.router)
     app.include_router(posts.router)
+    app.include_router(integrations.router)
     # /mcp for AI clients, only when MCP_TOKEN is set (app/mcp_server.py, docs/mcp.md).
     mcp = mount_mcp(app, settings.mcp_token)
     return app

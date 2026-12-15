@@ -26,9 +26,9 @@ Fase 0 e 1 (MVP, caminho principal):
 
 Fase 3 (depois do painel): story reply, gatilho por DM, links rastreados, follow gate.
 
-Análise de concorrência (opcional, desde 2026-10-19): coleta de perfis públicos de concorrentes pelo Apify, classificação em massa com o JEV (modelo de decisão da TypeSafe, via OpenRouter) e relatório comparativo feito por um LLM no OpenRouter. Só liga com `APIFY_TOKEN` e `OPENROUTER_API_KEY`. Detalhes em `docs/architecture.md`, seção Concorrência.
+Análise de concorrência (opcional, desde 2026-10-19): coleta de perfis públicos de concorrentes pelo Apify, classificação em massa com o JEV (modelo de decisão da TypeSafe, via OpenRouter) e relatório comparativo feito por um LLM no OpenRouter. Só liga com Apify e OpenRouter conectados: pelo botão em Configurações ou por `APIFY_TOKEN` e `OPENROUTER_API_KEY` (`docs/integrations.md`). Detalhes em `docs/architecture.md`, seção Concorrência.
 
-Chat (desde 2026-10-19): fluxos com botões de resposta rápida no direct, acompanhamento dentro da janela de 24h, contatos com etiquetas, modo humano (a automação pausa quando o dono responde) e respostas automáticas com I.A. para o que nenhuma campanha ou fluxo pegou. A I.A. vem desligada, só liga com `OPENROUTER_API_KEY`, tem limites por pessoa e por hora e passa para o dono quando não sabe. Detalhes em `docs/architecture.md`, seção Chat.
+Chat (desde 2026-10-19): fluxos com botões de resposta rápida no direct, acompanhamento dentro da janela de 24h, contatos com etiquetas, modo humano (a automação pausa quando o dono responde) e respostas automáticas com I.A. para o que nenhuma campanha ou fluxo pegou. A I.A. vem desligada, só liga com o OpenRouter conectado (botão em Configurações ou `OPENROUTER_API_KEY`), tem limites por pessoa e por hora e passa para o dono quando não sabe. Detalhes em `docs/architecture.md`, seção Chat.
 
 ## Stack
 
@@ -99,6 +99,7 @@ Ainda em aberto:
 | `docs/deploy.md` | Modos de publicação (domínio, proxy, túnel, local, Vercel), operação, backup, atualização |
 | `docs/security.md` | Ameaças, controles e checklist antes de publicar |
 | `docs/mcp.md` | Servidor MCP para assistentes de I.A.: ferramentas, conexão, segurança |
+| `docs/integrations.md` | Apify e OpenRouter pelo painel: botão de login (PKCE), chave colada, renovação, prioridade sobre o `.env` |
 | `docs/roadmap.md` | Fases, critérios de aceite, ordem de trabalho |
 | `docs/lessons-from-openreply.md` | O que copiar, o que evitar |
 | `trilha/` | Trilha de construção do curso: o app do zero, uma etapa por arquivo (`AGENTS.md`, "Trilha de construção") |

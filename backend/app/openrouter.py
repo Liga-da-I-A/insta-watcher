@@ -67,6 +67,22 @@ class OpenRouterClient:
             raise OpenRouterError("OpenRouter answered without a JSON object")
         return body
 
+    async def key_label(self) -> str:
+        """The key's label on OpenRouter, to show which key is connected. Also checks the key."""
+        try:
+            response = await self._http.get(
+                f"{OPENROUTER_HOST}/api/v1/key", headers=self._headers, timeout=httpx.Timeout(15.0)
+            )
+        except httpx.HTTPError as exc:
+            raise OpenRouterError(f"OpenRouter unreachable ({type(exc).__name__})") from None
+        if response.status_code >= 400:
+            raise OpenRouterError(f"OpenRouter HTTP {response.status_code}: key refused")
+        try:
+            data = response.json().get("data")
+        except (ValueError, AttributeError):
+            data = None
+        return str(data.get("label") or "")[:128] if isinstance(data, dict) else ""
+
     async def decide(
         self, model: str, state: Any, questions: dict[str, dict[str, Any]]
     ) -> Decisions:

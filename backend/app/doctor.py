@@ -17,7 +17,7 @@ from app.config import Settings
 from app.db import utcnow
 from app.meta.client import MetaClient
 from app.meta.errors import MetaError
-from app.models import AccountStatus, Campaign, Flow, WebhookEvent
+from app.models import AccountStatus, Campaign, Flow, Integration, WebhookEvent
 from app.tokens import TokenDecryptError, load_token
 
 
@@ -224,9 +224,18 @@ async def run_checks(
             "" if (campaigns or flows) else "create one in the dashboard",
         )
     )
+    async with sf() as session:
+        connected = set(await session.scalars(select(Integration.provider)))
+
+    def key_state(name: str, in_env: bool) -> str:
+        # Connected in the dashboard wins over the .env (app.integrations).
+        return "on (dashboard)" if name in connected else "on (.env)" if in_env else "off"
+
     optional = []
-    optional.append("Apify " + ("on" if settings.apify_token else "off"))
-    optional.append("OpenRouter " + ("on" if settings.openrouter_api_key else "off"))
+    optional.append("Apify " + key_state("apify", settings.apify_token is not None))
+    optional.append(
+        "OpenRouter " + key_state("openrouter", settings.openrouter_api_key is not None)
+    )
     optional.append("MCP " + ("on (/mcp)" if settings.mcp_token else "off"))
     checks.append(Check(Level.INFO, "optional modules", ", ".join(optional)))
     return checks

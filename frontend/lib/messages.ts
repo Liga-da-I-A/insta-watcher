@@ -1024,6 +1024,49 @@ export const messages = {
       done: (n: number) =>
         n === 0 ? "Nada novo encontrado." : n === 1 ? "1 comentário enfileirado." : `${n} comentários enfileirados.`,
     },
+    integrations: {
+      title: "Serviços opcionais",
+      body: "A análise de concorrentes usa o Apify para coletar os perfis e o OpenRouter para classificar os posts e escrever o relatório. A resposta com I.A. no Chat também usa o OpenRouter. Entre com a sua conta em cada um: a chave fica guardada criptografada, vale na hora e nunca aparece de volta.",
+      off: "Desligado.",
+      fromEnv: "Ligado pela chave do .env. Conectar aqui substitui a do .env.",
+      byLogin: "Conectado pelo login",
+      byPaste: "Conectado por chave colada",
+      as: (label: string) => ` (${label})`,
+      disconnect: "Desconectar",
+      disconnecting: "Desconectando…",
+      disconnected: "Desconectado. Se houver chave no .env, ela volta a valer.",
+      pasteInstead: "Prefiro colar uma chave",
+      save: "Guardar chave",
+      checking: "Conferindo…",
+      pasted: "Chave conferida e guardada.",
+      providers: {
+        apify: {
+          name: "Apify",
+          use: "Coleta os perfis dos concorrentes. Cada coleta gasta crédito da sua conta (o plano grátis dá US$ 5 por mês).",
+          connect: "Conectar com o Apify",
+          again: "Conectar de novo",
+          keyLabel: "Token do Apify",
+          keyHint: "Em console.apify.com › Settings › API & Integrations › Personal API token.",
+        },
+        openrouter: {
+          name: "OpenRouter",
+          use: "Classifica os posts dos concorrentes, escreve o relatório e responde no Chat. Pago por uso, com o saldo da sua conta.",
+          connect: "Conectar com o OpenRouter",
+          again: "Conectar de novo",
+          keyLabel: "Chave do OpenRouter",
+          keyHint: "Em openrouter.ai › Keys. Começa com sk-or-.",
+        },
+      },
+      result: {
+        connected: (name: string) => `${name} conectado. A chave já está valendo.`,
+        denied: (name: string) => `A autorização foi cancelada no ${name}. Nada mudou.`,
+        expired: (name: string) => `O login no ${name} expirou ou começou em outra aba. Tente de novo.`,
+        refused: (name: string) =>
+          `O ${name} recusou o login. Tente de novo, ou cole a chave em “Prefiro colar uma chave”.`,
+        unavailable: (name: string) =>
+          `Não deu para falar com o ${name} agora. Tente de novo em instantes.`,
+      },
+    },
     params: {
       title: "Parâmetros",
       body: "O teto por hora, o intervalo da varredura e a retenção vêm de variáveis de ambiente do backend. Mude por lá e reinicie o container.",

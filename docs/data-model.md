@@ -371,6 +371,14 @@ Post da Agenda. `kind` (`IMAGE`, `CAROUSEL`, `REELS`), `caption`, `scheduled_at`
 
 Imagem ou vídeo enviado para a Agenda. `post_id` (nulo enquanto não entra num post), `position` no carrossel, `public_token` (nome do arquivo em `MEDIA_DIR` e da URL pública; a extensão vem do tipo), `content_type` (`image/jpeg`, `video/mp4` ou `video/quicktime`), `size_bytes`, `width`, `height` (do vídeo, já girados), `duration_ms` (só vídeo), `public_until` (fim da janela em que a Meta pode baixar).
 
+### integration
+
+Chave do Apify ou do OpenRouter conectada pelo painel (`docs/integrations.md`). Uma linha por `provider` (`apify`, `openrouter`). `secret_encrypted` (AES-256-GCM com a `ENCRYPTION_KEY` e dado associado próprio de cada serviço), `refresh_encrypted` e `expires_at` (só no login do Apify), `client_id` (o cliente OAuth usado no login), `method` (`login` ou `pasted`), `label` (quem conectou: usuário do Apify, rótulo da chave do OpenRouter), `connected_at`. Passa na frente da chave do `.env`.
+
+### oauth_client
+
+Cliente OAuth que a instalação registrou no Apify (registro dinâmico), um por endereço de retorno: `provider`, `redirect_uri`, `client_id`, `created_at`. Público: sem segredo, o login usa PKCE.
+
 ## Retenção
 
 Texto de comentário e nome de usuário são dados pessoais. A manutenção aplica:

@@ -3,7 +3,7 @@ analysis needs. The token goes in the Authorization header, never in a URL, so i
 through an httpx log line or an error message."""
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
@@ -47,18 +47,47 @@ def _run(body: Any) -> ApifyRun:
     )
 
 
-class ApifyClient:
-    def __init__(self, http: httpx.AsyncClient, token: str) -> None:
-        self._http = http
-        self._headers = {"Authorization": f"Bearer {token}"}
+class TokenSource(Protocol):
+    """Where the client gets its token: a fixed one (APIFY_TOKEN, a pasted token) or the
+    "Connect with Apify" login, whose short-lived token is renewed with its refresh token."""
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+    async def token(self) -> str: ...
+
+    async def refresh(self) -> bool:
+        """Get a new token after a 401. False when there is nothing to renew."""
+        ...
+
+
+class StaticToken:
+    def __init__(self, token: str) -> None:
+        self._token = token
+
+    async def token(self) -> str:
+        return self._token
+
+    async def refresh(self) -> bool:
+        return False
+
+
+class ApifyClient:
+    def __init__(self, http: httpx.AsyncClient, token: str | TokenSource) -> None:
+        self._http = http
+        self._source: TokenSource = StaticToken(token) if isinstance(token, str) else token
+
+    async def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        headers = {"Authorization": f"Bearer {await self._source.token()}"}
         try:
-            response = await self._http.request(
-                method, f"{APIFY_HOST}{path}", headers=self._headers, timeout=TIMEOUT, **kwargs
+            return await self._http.request(
+                method, f"{APIFY_HOST}{path}", headers=headers, timeout=TIMEOUT, **kwargs
             )
         except httpx.HTTPError as exc:
             raise ApifyError(f"Apify unreachable ({type(exc).__name__})") from None
+
+    async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+        response = await self._send(method, path, **kwargs)
+        # A login token may have expired early: renew it once and try again.
+        if response.status_code == 401 and await self._source.refresh():
+            response = await self._send(method, path, **kwargs)
         try:
             body = response.json()
         except ValueError:
@@ -69,6 +98,14 @@ class ApifyClient:
                 message = str(body["error"].get("message") or "")[:200]
             raise ApifyError(f"Apify HTTP {response.status_code}: {message}".rstrip(": "))
         return body
+
+    async def me(self) -> str:
+        """The account the token belongs to (its username), to show who is connected."""
+        body = await self._request("GET", "/v2/users/me")
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(data, dict):
+            raise ApifyError("Apify answered without the account")
+        return str(data.get("username") or data.get("id") or "")[:128]
 
     async def start_profiles(self, actor: str, usernames: list[str]) -> ApifyRun:
         """Start the profile scraper. maxItems caps what a pay-per-result actor can bill."""

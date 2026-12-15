@@ -7,7 +7,9 @@ import { ApiCallError } from "@/lib/api-error";
 import { browserApi, unwrap } from "@/lib/api.client";
 import { relativeTime } from "@/lib/format";
 import type { ConnectResult } from "@/lib/instagram-login";
+import type { IntegrationResult, Provider } from "@/lib/integration-login";
 import { messages } from "@/lib/messages";
+import { IntegrationsSection } from "./integrations-section";
 
 const t = messages.settings;
 type Flash = { kind: "ok" | "error"; text: string } | null;
@@ -37,9 +39,11 @@ const FAILED: ReadonlySet<ConnectResult> = new Set([
 
 export function SettingsView({
   connectResult,
+  integrationResult,
   redirectUri,
 }: {
   connectResult: ConnectResult | null;
+  integrationResult: { provider: Provider; result: IntegrationResult } | null;
   redirectUri: string | null;
 }) {
   const account = useSWR("account", () => unwrap(browserApi.GET("/api/v1/account")), {
@@ -58,8 +62,10 @@ export function SettingsView({
 
   // The outcome of the Instagram login arrives once in the URL; drop it so a reload is quiet.
   useEffect(() => {
-    if (connectResult) window.history.replaceState(null, "", "/settings");
-  }, [connectResult]);
+    if (connectResult || integrationResult) {
+      window.history.replaceState(null, "", "/settings" + (integrationResult ? "#integrations" : ""));
+    }
+  }, [connectResult, integrationResult]);
   const [busy, setBusy] = useState<string | null>(null);
   const [token, setToken] = useState("");
 
@@ -250,6 +256,8 @@ export function SettingsView({
             </Section>
           </>
         ) : null}
+
+        <IntegrationsSection result={integrationResult} />
 
         <Section title={t.params.title}>
           <p className="text-muted">{t.params.body}</p>

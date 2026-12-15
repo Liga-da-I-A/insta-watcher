@@ -22,7 +22,6 @@ from app.api_models import (
     ReportContent,
     Taxonomy,
 )
-from app.apify import ApifyClient
 from app.competitor_taxonomy import taxonomy_out
 from app.competitors import (
     CAPTION_OUT_CHARS,
@@ -42,8 +41,8 @@ from app.competitors import (
 )
 from app.db import utcnow
 from app.errors import ApiError
+from app.integrations import Integrations
 from app.models import CompetitorReport, CompetitorScan, RunStatus
-from app.openrouter import OpenRouterClient
 from app.routers.admin import require_admin
 from app.routers.public import SessionFactoryDep, SettingsDep
 
@@ -109,6 +108,11 @@ def _view_out(view: CompetitorView) -> CompetitorOut:
     )
 
 
+def _keys(request: Request) -> Integrations:
+    keys: Integrations = request.app.state.integrations
+    return keys
+
+
 def _running(request: Request) -> bool:
     lock: asyncio.Lock | None = getattr(request.app.state, "competitors_lock", None)
     return bool(lock and lock.locked())
@@ -133,8 +137,8 @@ async def competitors(
         cost = await classify_cost(session)
     running_scan = scan is not None and scan.status == RunStatus.RUNNING
     return CompetitorsOut(
-        collect_enabled=settings.apify_token is not None,
-        classify_enabled=settings.openrouter_api_key is not None,
+        collect_enabled=_keys(request).apify is not None,
+        classify_enabled=_keys(request).openrouter is not None,
         running=_running(request) or running_scan,
         refresh_hours=settings.competitors_refresh_hours,
         max_competitors=settings.competitors_max,
@@ -193,13 +197,13 @@ async def scan_now(
     request: Request, settings: SettingsDep, session_factory: SessionFactoryDep
 ) -> CompetitorsStarted:
     """Collect every profile again now (billed by Apify), then classify what is new."""
-    apify: ApifyClient | None = request.app.state.apify
+    apify = _keys(request).apify
     if apify is None:
-        raise ApiError(409, "APIFY_TOKEN is not set")
+        raise ApiError(409, "Apify is not connected: connect it in Settings or set APIFY_TOKEN")
     lock: asyncio.Lock = request.app.state.competitors_lock
     if lock.locked():
         return CompetitorsStarted(started=False)
-    router_client: OpenRouterClient | None = request.app.state.openrouter
+    router_client = _keys(request).openrouter
 
     async def run() -> None:
         async with lock:
@@ -235,7 +239,7 @@ async def latest_report(
             select(CompetitorReport).order_by(CompetitorReport.created_at.desc()).limit(1)
         )
     return CompetitorReportState(
-        enabled=settings.openrouter_api_key is not None,
+        enabled=_keys(request).openrouter is not None,
         running=_report_running(request),
         report=_report_out(row) if row is not None else None,
     )
@@ -246,9 +250,11 @@ async def start_report(
     request: Request, settings: SettingsDep, session_factory: SessionFactoryDep
 ) -> CompetitorsStarted:
     """Write a new report with COMPETITORS_REPORT_MODEL (billed by OpenRouter)."""
-    router_client: OpenRouterClient | None = request.app.state.openrouter
+    router_client = _keys(request).openrouter
     if router_client is None:
-        raise ApiError(409, "OPENROUTER_API_KEY is not set")
+        raise ApiError(
+            409, "OpenRouter is not connected: connect it in Settings or set OPENROUTER_API_KEY"
+        )
     if _report_running(request):
         return CompetitorsStarted(started=False)
     async with session_factory() as session:

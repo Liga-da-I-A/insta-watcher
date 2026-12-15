@@ -248,11 +248,13 @@ async def delete_flow(flow_id: int, session_factory: SessionFactoryDep) -> Respo
 
 
 @router.get("/config")
-async def get_config(settings: SettingsDep, session_factory: SessionFactoryDep) -> ChatConfigOut:
+async def get_config(
+    request: Request, settings: SettingsDep, session_factory: SessionFactoryDep
+) -> ChatConfigOut:
     async with session_factory() as session:
         return ChatConfigOut(
             config=await load_chat_config(session),
-            ai_available=settings.openrouter_api_key is not None,
+            ai_available=request.app.state.integrations.openrouter is not None,
             default_model=settings.chat_ai_model,
             usage=await chat_usage(session),
         )
@@ -260,13 +262,16 @@ async def get_config(settings: SettingsDep, session_factory: SessionFactoryDep) 
 
 @router.put("/config")
 async def put_config(
-    body: ChatConfig, settings: SettingsDep, session_factory: SessionFactoryDep
+    body: ChatConfig, request: Request, settings: SettingsDep, session_factory: SessionFactoryDep
 ) -> ChatConfigOut:
+    ai_available = request.app.state.integrations.openrouter is not None
     async with session_factory() as session, session.begin():
         if body.welcome_flow_id is not None:
             await _get_flow(session, body.welcome_flow_id)
-        if body.ai_enabled and settings.openrouter_api_key is None:
-            raise ApiError(409, "OPENROUTER_API_KEY is not set: the AI cannot be switched on")
+        if body.ai_enabled and not ai_available:
+            raise ApiError(
+                409, "OpenRouter is not connected: the AI cannot be switched on (see Settings)"
+            )
         await save_chat_config(session, body)
         if not body.ai_enabled:
             # Switching the AI off also drops the answers it was about to write.
@@ -281,7 +286,7 @@ async def put_config(
     async with session_factory() as session:
         return ChatConfigOut(
             config=await load_chat_config(session),
-            ai_available=settings.openrouter_api_key is not None,
+            ai_available=ai_available,
             default_model=settings.chat_ai_model,
             usage=await chat_usage(session),
         )
@@ -293,9 +298,9 @@ async def test_ai(
 ) -> AiTestOut:
     """What the AI would answer to this message, with the saved (or the given) settings.
     Nothing is sent and nothing is stored. Billed by OpenRouter like a real answer."""
-    client: OpenRouterClient | None = getattr(request.app.state, "openrouter", None)
+    client: OpenRouterClient | None = request.app.state.integrations.openrouter
     if client is None:
-        raise ApiError(409, "OPENROUTER_API_KEY is not set")
+        raise ApiError(409, "OpenRouter is not connected (see Settings)")
     async with session_factory() as session:
         config = body.config or await load_chat_config(session)
         flows = await active_flows(session)
