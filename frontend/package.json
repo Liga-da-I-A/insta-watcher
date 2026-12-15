@@ -17,7 +17,7 @@
   "dependencies": {
     "@node-rs/argon2": "^2.2.1",
     "jose": "^6.2.12",
-    "next": "^16.3.8",
+    "next": "^16.5.1",
     "openapi-fetch": "^0.17.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
