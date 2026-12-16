@@ -1,16 +1,34 @@
-"""Async client for graph.instagram.com. Fixed host, token in the Authorization header.
+"""Async client for the Instagram Graph API. Token in the Authorization header.
+
+Two kinds of Meta app, told apart by the token (docs/meta-setup.md):
+
+- Instagram Login (apps created before late 2026): tokens start with "IG", host
+  graph.instagram.com, "me" is the professional account.
+- Unified Login (every new app): a Business Integration System User token ("EAA..."), host
+  graph.facebook.com, "me" is the system user. The account id comes from
+  /me/assigned_instagram_accounts, and every "me/..." path is sent to "{account id}/..." instead.
 
 Every failure surfaces as NotSent, AmbiguousFailure or ConfirmedRejection (app.meta.errors).
 """
 
+import hashlib
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
-from app.meta.errors import AmbiguousFailure, NotSent, classify_error_response
+from app.meta.errors import (
+    AmbiguousFailure,
+    ConfirmedRejection,
+    NotSent,
+    RejectionKind,
+    classify_error_response,
+)
 
 GRAPH_HOST = "https://graph.instagram.com"
+UNIFIED_GRAPH_HOST = "https://graph.facebook.com"
+# Unified Login (Facebook Login for Business with a configuration id instead of scopes).
+UNIFIED_AUTHORIZE_URL = "https://www.facebook.com/dialog/oauth"
 # Instagram Login (OAuth). The authorize page is opened by the browser; the code is exchanged
 # here, server side, because the exchange carries the Instagram app secret.
 OAUTH_AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize"
@@ -64,10 +82,52 @@ class RefreshedToken:
     expires_in_seconds: int
 
 
+def is_unified_token(token: str) -> bool:
+    """Instagram Login tokens start with "IG". Anything else is a Unified Login token."""
+    return not token.startswith("IG")
+
+
+def _token_key(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
 class MetaClient:
-    def __init__(self, http: httpx.AsyncClient, api_version: str) -> None:
+    def __init__(
+        self, http: httpx.AsyncClient, api_version: str, unified_api_version: str = "v27.0"
+    ) -> None:
         self._http = http
         self._version = api_version
+        self._unified_version = unified_api_version
+        # Unified Login: token hash -> (account id, username), learned once per token.
+        self._unified_accounts: dict[str, tuple[str, str]] = {}
+
+    async def _unified_account(self, token: str) -> tuple[str, str]:
+        key = _token_key(token)
+        cached = self._unified_accounts.get(key)
+        if cached is not None:
+            return cached
+        body = await self._request(
+            "GET",
+            "me/assigned_instagram_accounts",
+            token,
+            params={"fields": "id,username"},
+            resolve_me=False,
+        )
+        rows = [r for r in body.get("data") or [] if isinstance(r, dict) and r.get("id")]
+        if not rows:
+            # The login configuration has no Instagram account among its assets.
+            raise ConfirmedRejection(
+                RejectionKind.PERMANENT,
+                http_status=200,
+                code=None,
+                subcode=None,
+                message="the token has no Instagram account assigned: add the account as an "
+                "asset of the login configuration (with the business_management permission) "
+                "and generate the token again",
+            )
+        account = (str(rows[0]["id"]), str(rows[0].get("username") or ""))
+        self._unified_accounts[key] = account
+        return account
 
     async def _request(
         self,
@@ -79,8 +139,23 @@ class MetaClient:
         params: dict[str, str] | None = None,
         versioned: bool = True,
         auth_header: bool = True,
+        resolve_me: bool = True,
+        unified_host: bool = False,
     ) -> dict[str, Any]:
-        url = f"{GRAPH_HOST}/{self._version}/{path}" if versioned else f"{GRAPH_HOST}/{path}"
+        if unified_host:
+            host, version = UNIFIED_GRAPH_HOST, self._unified_version
+        elif auth_header and is_unified_token(token):
+            host, version = UNIFIED_GRAPH_HOST, self._unified_version
+            if resolve_me and (path == "me" or path.startswith("me/")):
+                account_id, _ = await self._unified_account(token)
+                path = account_id + path[2:]
+            if params and "fields" in params:
+                # graph.facebook.com names the account id "id"; "user_id" is Instagram Login.
+                fields = ["id" if f == "user_id" else f for f in params["fields"].split(",")]
+                params = {**params, "fields": ",".join(dict.fromkeys(fields))}
+        else:
+            host, version = GRAPH_HOST, self._version
+        url = f"{host}/{version}/{path}" if versioned else f"{host}/{path}"
         headers = {"Authorization": f"Bearer {token}"} if auth_header else {}
         try:
             response = await self._http.request(
@@ -102,6 +177,11 @@ class MetaClient:
         return body
 
     async def me(self, token: str) -> dict[str, Any]:
+        """{"user_id", "username"} of the professional account the token serves."""
+        if is_unified_token(token):
+            self._unified_accounts.pop(_token_key(token), None)  # always ask Meta here
+            account_id, username = await self._unified_account(token)
+            return {"user_id": account_id, "username": username}
         return await self._request(
             "GET", "me", token, params={"fields": "user_id,username,account_type"}
         )
@@ -282,6 +362,30 @@ class MetaClient:
         if not isinstance(token, str) or not token:
             raise AmbiguousFailure("code exchange without access_token")
         return token
+
+    async def exchange_unified_code(
+        self, app_id: str, app_secret: str, redirect_uri: str, code: str
+    ) -> tuple[str, int | None]:
+        """Unified Login: code -> Business Integration System User token, and its lifetime in
+        seconds (None when the configuration says it never expires). No refresh exists."""
+        body = await self._request(
+            "GET",
+            "oauth/access_token",
+            "",
+            params={
+                "client_id": app_id,
+                "client_secret": app_secret,
+                "redirect_uri": redirect_uri,
+                "code": code,
+            },
+            auth_header=False,
+            unified_host=True,
+        )
+        token = body.get("access_token")
+        if not isinstance(token, str) or not token:
+            raise AmbiguousFailure("code exchange without access_token")
+        expires_in = body.get("expires_in")
+        return token, (expires_in if isinstance(expires_in, int) and expires_in > 0 else None)
 
     async def exchange_long_lived(self, app_secret: str, short_token: str) -> RefreshedToken:
         """Short-lived token -> long-lived token (60 days). Server side only: carries the secret."""

@@ -61,6 +61,7 @@ from app.meta.client import (
     OAUTH_AUTHORIZE_URL,
     OAUTH_SCOPES,
     SUBSCRIBED_FIELDS,
+    UNIFIED_AUTHORIZE_URL,
     MetaClient,
 )
 from app.meta.errors import MetaError
@@ -232,21 +233,43 @@ async def mcp_token(
 
 @router.get("/account/oauth")
 async def oauth_info(settings: SettingsDep) -> OAuthInfoOut:
+    unified = settings.unified_login_ready()
     return OAuthInfoOut(
-        available=settings.instagram_app_id is not None,
+        available=unified or settings.instagram_app_id is not None,
         callback_path=OAUTH_CALLBACK_PATH,
-        scopes=list(OAUTH_SCOPES),
+        # Unified Login takes its permissions from the login configuration, in the
+        # instagram_* family (instagram_business_basic -> instagram_basic, and so on).
+        scopes=[s.replace("instagram_business_", "instagram_") for s in OAUTH_SCOPES]
+        if unified
+        else list(OAUTH_SCOPES),
     )
 
 
 def _app_id(settings: SettingsDep) -> str:
     if settings.instagram_app_id is None:
-        raise ApiError(409, "INSTAGRAM_APP_ID is not set: paste the token instead")
+        raise ApiError(
+            409,
+            "INSTAGRAM_APP_ID (or META_APP_ID and META_LOGIN_CONFIG_ID) is not set: "
+            "paste the token instead",
+        )
     return settings.instagram_app_id
 
 
 @router.post("/account/oauth/start")
 async def oauth_start(body: OAuthStartIn, settings: SettingsDep) -> OAuthStartOut:
+    if settings.unified_login_ready():
+        # Unified Login: Facebook Login for Business, the permissions and the Instagram
+        # account come from the configuration, so there is no scope here.
+        query = urlencode(
+            {
+                "client_id": settings.meta_app_id,
+                "config_id": settings.meta_login_config_id,
+                "redirect_uri": body.redirect_uri,
+                "response_type": "code",
+                "state": body.state,
+            }
+        )
+        return OAuthStartOut(authorize_url=f"{UNIFIED_AUTHORIZE_URL}?{query}")
     query = urlencode(
         {
             "client_id": _app_id(settings),
@@ -269,19 +292,31 @@ async def oauth_exchange(
     session_factory: SessionFactoryDep,
     meta: MetaDep,
 ) -> AccountOut:
-    app_id = _app_id(settings)
-    secret = settings.instagram_app_secret.get_secret_value()
     try:
-        short = await meta.exchange_code(
-            app_id, secret, body.redirect_uri, body.code.get_secret_value()
-        )
-        long_lived = await meta.exchange_long_lived(secret, short)
+        if settings.unified_login_ready():
+            assert settings.meta_app_id is not None  # noqa: S101
+            access_token, expires_in = await meta.exchange_unified_code(
+                settings.meta_app_id,
+                settings.meta_app_secret.get_secret_value(),
+                body.redirect_uri,
+                body.code.get_secret_value(),
+            )
+        else:
+            app_id = _app_id(settings)
+            if settings.instagram_app_secret is None:
+                raise ApiError(409, "INSTAGRAM_APP_SECRET is not set")
+            secret = settings.instagram_app_secret.get_secret_value()
+            short = await meta.exchange_code(
+                app_id, secret, body.redirect_uri, body.code.get_secret_value()
+            )
+            long_lived = await meta.exchange_long_lived(secret, short)
+            access_token, expires_in = long_lived.access_token, long_lived.expires_in_seconds
         await set_account_token(
             session_factory,
             settings,
             meta,
-            long_lived.access_token,
-            expires_in_seconds=long_lived.expires_in_seconds,
+            access_token,
+            expires_in_seconds=expires_in,
         )
     except MetaError as exc:
         raise ApiError(422, f"Meta refused the login: {exc}") from None
@@ -290,7 +325,7 @@ async def oauth_exchange(
     # One click does what used to be two steps: subscribe the account right away. A failure
     # here is not fatal (the token is stored); the dashboard shows the subscribe button.
     try:
-        await _subscribe_account(session_factory, meta, long_lived.access_token)
+        await _subscribe_account(session_factory, meta, access_token)
     except MetaError as exc:
         async with session_factory() as session, session.begin():
             record(

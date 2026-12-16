@@ -53,7 +53,9 @@ class Cli:
         self.engine = create_engine(settings.database_url)
         self.sf = create_session_factory(self.engine)
         self.http = httpx.AsyncClient(follow_redirects=False)
-        self.meta = MetaClient(self.http, settings.meta_graph_api_version)
+        self.meta = MetaClient(
+            self.http, settings.meta_graph_api_version, settings.meta_unified_api_version
+        )
 
     async def close(self) -> None:
         await self.http.aclose()

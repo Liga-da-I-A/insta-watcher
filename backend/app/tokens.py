@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.db import utcnow
-from app.meta.client import MetaClient
+from app.meta.client import MetaClient, is_unified_token
 from app.meta.errors import ConfirmedRejection, MetaError, RejectionKind
 from app.meta.limits import TOKEN_LIFETIME_ASSUMED, TOKEN_MIN_AGE_FOR_REFRESH
 from app.models import Account, AccountStatus
@@ -105,6 +105,11 @@ async def set_account_token(
         if expires_in_seconds:
             account.token_expires_at = now + timedelta(seconds=expires_in_seconds)
             account.token_expiry_confirmed = True
+        elif is_unified_token(token):
+            # Unified Login: a system user token, no refresh. Its lifetime is set in the login
+            # configuration ("Never" is recommended); unknown here unless Meta said it.
+            account.token_expires_at = None
+            account.token_expiry_confirmed = False
         else:
             # Real lifetime is learned on the first refresh (allowed once the token is 24 h old).
             account.token_expires_at = now + TOKEN_LIFETIME_ASSUMED
@@ -149,6 +154,8 @@ async def refresh_token_if_due(
         if loaded is None:
             return False
         account, token = loaded
+        if is_unified_token(token):
+            return False  # system user tokens have no refresh endpoint
         if not refresh_due(account, settings, now):
             return False
         account.token_refresh_attempted_at = now

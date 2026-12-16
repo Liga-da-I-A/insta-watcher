@@ -46,16 +46,16 @@ Com um agente de código, é mais fácil: abra a pasta no Claude Code e rode `/s
 
 À mão, a ordem é esta:
 
-1. **Criar o app na Meta**: `docs/meta-setup.md`, passos 1, 2 e 3. No passo 3 você anota os dois segredos do app e o ID do app do Instagram.
+1. **Criar o app na Meta**: `docs/meta-setup.md`, passos 1, 2 e 3. No passo 3 você anota a chave secreta do app e o ID do app. App novo tem só a aba "API setup with Unified login" e não tem chave secreta nem ID do app do Instagram: isso é do app antigo (anexo do `docs/meta-setup.md`).
 2. **Subir o insta-watcher**, no seu terminal:
 
    ```sh
    ./scripts/setup.sh --mode local
    ```
 
-   Ele pede os dois segredos (sem mostrar na tela), o ID do app, um email de contato (pode deixar em branco no modo local), as chaves opcionais do OpenRouter e do Apify (Enter pula) e uma senha para o painel. A primeira vez demora alguns minutos, montando as imagens.
-3. **Permissões**: `docs/meta-setup.md`, passo 4.
-4. **Token da sua conta**: `docs/meta-setup.md`, passo 5, pelo caminho **"Colando o token"**: a sua conta como testadora do app, o convite aceito no app do Instagram e **Gerar token**. Depois:
+   Ele pede a chave secreta do app (sem mostrar na tela) e o ID do app. Depois, o ID da configuração do login (no modo local pode pular com Enter e preencher depois) e as duas perguntas do Instagram, que são só do app antigo: Enter pula. Em seguida, um email de contato (pode deixar em branco no modo local), as chaves opcionais do OpenRouter e do Apify (Enter pula) e uma senha para o painel. A primeira vez demora alguns minutos, montando as imagens.
+3. **Configuração do login e permissões**: `docs/meta-setup.md`, passo 4.
+4. **Token da sua conta**: `docs/meta-setup.md`, passo 5, pelo caminho **"Colando o token"**: a sua conta como testadora do app, o convite aceito no app do Instagram e **Gerar token**. No app novo o token começa com `EAA`; no app antigo, com `IG`. Depois:
 
    ```sh
    ./scripts/iw set-token
@@ -112,7 +112,7 @@ docker compose up -d         # liga de novo
 git pull && docker compose up -d --build && docker compose restart gateway   # atualiza
 ```
 
-O token da Meta vale 60 dias e o insta-watcher renova sozinho quando faltam 20, **desde que esteja ligado**. Se o computador ficar desligado até o token vencer, o painel avisa: gere outro no app da Meta e rode `./scripts/iw set-token` de novo.
+O token do app novo (`EAA...`, login unificado) vale o que a configuração do login define: com "Nunca" (passo 4 do `docs/meta-setup.md`), não vence, e o painel mostra "Validade desconhecida". O token do app antigo (`IG...`) vale 60 dias e o insta-watcher renova sozinho quando faltam 20, **desde que esteja ligado**. Se ele vencer ou a Meta invalidar (troca de senha, sessão encerrada), o painel avisa: gere outro no app da Meta e rode `./scripts/iw set-token` de novo.
 
 ## Problemas comuns
 
@@ -122,6 +122,7 @@ O token da Meta vale 60 dias e o insta-watcher renova sozinho quando faltam 20, 
 | `./scripts/setup.sh: No such file` ou erro de sintaxe no Windows | Rode no Git Bash ou no WSL, não no PowerShell nem no CMD |
 | O setup para em "Faltam os segredos do app da Meta" | Faça os passos 1 a 3 do `docs/meta-setup.md` e rode o setup de novo |
 | Porta 8080 ocupada | `IW_PROXY_PORT=8090 ./scripts/setup.sh --mode local` e use `http://localhost:8090` |
-| Insights vazios depois de "Atualizar agora" | Token sem `instagram_business_manage_insights` (passo 4 do `docs/meta-setup.md`). Gere outro e rode `./scripts/iw set-token` |
+| Insights vazios depois de "Atualizar agora" | Token sem a permissão de insights: `instagram_manage_insights` no app novo, `instagram_business_manage_insights` no antigo (passo 4 do `docs/meta-setup.md`). Gere outro e rode `./scripts/iw set-token` |
+| "the token has no Instagram account assigned" no `set-token` | App novo: a conta não é ativo da configuração, falta `business_management` ou a conta não está no portfólio (`docs/meta-setup.md`, passos 2.6 e 4) |
 | "Insufficient Developer Role" ao gerar o token | A conta não aceitou o convite de testadora no app do Instagram (`docs/meta-setup.md`, passo 5) |
 | Conta com poucos seguidores sem dados de público | A Meta só mostra idade, gênero e cidade a partir de um mínimo de seguidores **(verificar o número atual)** |

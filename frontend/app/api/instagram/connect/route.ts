@@ -12,7 +12,11 @@ import {
 } from "@/lib/instagram-login";
 import { SESSION_COOKIE, isValidSessionToken } from "@/lib/session";
 
-const AUTHORIZE_PREFIX = "https://www.instagram.com/oauth/authorize?";
+// Instagram Login (older apps) or Unified Login (Facebook Login for Business, new apps).
+const AUTHORIZE_PREFIXES = [
+  "https://www.instagram.com/oauth/authorize?",
+  "https://www.facebook.com/dialog/oauth?",
+];
 
 /** "Connect with Instagram": opens Instagram's login with a fresh state tied to this browser. */
 export async function GET(request: NextRequest): Promise<Response> {
@@ -37,8 +41,10 @@ export async function GET(request: NextRequest): Promise<Response> {
   } catch {
     return backToSettings("unavailable");
   }
-  // Only ever send the browser to Instagram's own login page.
-  if (!authorizeUrl.startsWith(AUTHORIZE_PREFIX)) return backToSettings("unavailable");
+  // Only ever send the browser to Meta's own login pages.
+  if (!AUTHORIZE_PREFIXES.some((prefix) => authorizeUrl.startsWith(prefix))) {
+    return backToSettings("unavailable");
+  }
 
   const response = NextResponse.redirect(authorizeUrl, 303);
   response.headers.set("Cache-Control", "no-store");
