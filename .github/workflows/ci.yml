@@ -82,7 +82,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t gateway deploy/gateway
+      # Docker Hub rate-limits and fails auth on shared runners (429/401). Pull the
+      # base images from Google's Docker Hub mirror, with retries, and tag them with
+      # the names the Dockerfile uses; the build then needs no Docker Hub call.
+      - name: base images (Docker Hub mirror, with retries)
+        run: |
+          v=$(sed -n 's/^ARG CADDY_VERSION=//p' deploy/gateway/Dockerfile)
+          for tag in "$v-builder-alpine" "$v-alpine"; do
+            for i in 1 2 3 4 5; do
+              docker pull "mirror.gcr.io/library/caddy:$tag" && break
+              [ "$i" = 5 ] && exit 1; sleep $((i * 10))
+            done
+            docker tag "mirror.gcr.io/library/caddy:$tag" "caddy:$tag"
+          done
+      - name: docker build (retries for module downloads)
+        run: |
+          for i in 1 2 3; do
+            docker build --pull=false -t gateway deploy/gateway && exit 0
+            sleep $((i * 15))
+          done
+          exit 1
       - name: caddy validate, with a domain
         run: >
           docker run --rm -e SITE_ADDRESS=insta.example.com -e TRUSTED_PROXIES=127.0.0.1/32
