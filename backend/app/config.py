@@ -89,6 +89,11 @@ ContactEmail = Annotated[
 
 
 ApiKey = Annotated[SecretStr | None, BeforeValidator(_empty_is_unset), AfterValidator(_api_key)]
+# Only apps with Instagram Login have an Instagram app secret. Unified Login apps (every app
+# created since late 2026) have only the Meta app secret.
+OptionalAppSecret = Annotated[
+    SecretStr | None, BeforeValidator(_empty_is_unset), _optional_strong(32)
+]
 # Optional generated secret (openssl rand -hex 32). Unset turns its feature off; set, it must
 # be as strong as API_ADMIN_TOKEN.
 OptionalLongSecret = Annotated[
@@ -105,7 +110,7 @@ class Settings(BaseSettings):
 
     # Secrets: no defaults on purpose. The app refuses to start without them.
     meta_app_secret: AppSecret
-    instagram_app_secret: AppSecret
+    instagram_app_secret: OptionalAppSecret = None
     webhook_verify_token: GeneratedSecret
     encryption_key: EncryptionKey
     api_admin_token: LongSecret
@@ -113,6 +118,8 @@ class Settings(BaseSettings):
 
     database_url: str = Field(min_length=1)
     meta_graph_api_version: str = Field(default="v25.0", pattern=r"^v\d+\.\d+$")
+    # graph.facebook.com version for Unified Login tokens (v25.0 was reported to fail there).
+    meta_unified_api_version: str = Field(default="v27.0", pattern=r"^v\d+\.\d+$")
     enable_api_docs: bool = False
     webhook_max_body_bytes: int = Field(default=256 * 1024, gt=0)
 
@@ -175,6 +182,10 @@ class Settings(BaseSettings):
 
     # Optional. Turns on the "Connect with Instagram" button (Instagram Login, OAuth).
     instagram_app_id: InstagramAppId = None
+    # Optional. Unified Login (new apps): the Meta app ID (App settings > Basic) and the id of
+    # the Facebook Login for Business configuration. Both set: the button uses Unified Login.
+    meta_app_id: InstagramAppId = None
+    meta_login_config_id: InstagramAppId = None
 
     # Scheduled posts. Uploaded media lives here (the data volume in Docker).
     media_dir: str = Field(default="/data/media", min_length=1)
@@ -200,8 +211,13 @@ class Settings(BaseSettings):
     def app_secrets(self) -> tuple[bytes, ...]:
         """Both secrets are accepted for webhook signatures; Meta's docs are ambiguous."""
         return tuple(
-            s.get_secret_value().encode() for s in (self.meta_app_secret, self.instagram_app_secret)
+            s.get_secret_value().encode()
+            for s in (self.meta_app_secret, self.instagram_app_secret)
+            if s is not None
         )
+
+    def unified_login_ready(self) -> bool:
+        return self.meta_app_id is not None and self.meta_login_config_id is not None
 
 
 @lru_cache

@@ -9,7 +9,7 @@
 #
 # For coding agents and CI: --yes never prompts and reads the answers from the environment
 # (IW_MODE, IW_DOMAIN, IW_LEGAL_EMAIL, IW_ADMIN_PASSWORD, META_APP_SECRET,
-# INSTAGRAM_APP_SECRET, INSTAGRAM_APP_ID, APIFY_TOKEN, OPENROUTER_API_KEY, CLOUDFLARE_TUNNEL_TOKEN,
+# INSTAGRAM_APP_SECRET, INSTAGRAM_APP_ID, META_APP_ID, META_LOGIN_CONFIG_ID, APIFY_TOKEN, OPENROUTER_API_KEY, CLOUDFLARE_TUNNEL_TOKEN,
 # IW_PROXY_PORT). Secrets are never printed, except the webhook verify token, which has to
 # be pasted in the Meta app.
 #
@@ -99,7 +99,8 @@ quote() {
 
 ORDER="COMPOSE_PROFILES SITE_ADDRESS HTTP_BIND HTTPS_BIND PUBLIC_URL ADMIN_API_HANDLER TRUSTED_PROXIES
 PANEL_ALLOWED_IPS
-CLOUDFLARE_TUNNEL_TOKEN META_APP_SECRET INSTAGRAM_APP_ID INSTAGRAM_APP_SECRET WEBHOOK_VERIFY_TOKEN
+CLOUDFLARE_TUNNEL_TOKEN META_APP_SECRET META_APP_ID META_LOGIN_CONFIG_ID INSTAGRAM_APP_ID
+INSTAGRAM_APP_SECRET WEBHOOK_VERIFY_TOKEN
 META_GRAPH_API_VERSION LEGAL_CONTACT_EMAIL ENCRYPTION_KEY API_ADMIN_TOKEN CLICK_HASH_SALT
 SESSION_SECRET MCP_TOKEN ADMIN_PASSWORD_HASH APIFY_TOKEN OPENROUTER_API_KEY
 INSIGHTS_UTC_OFFSET_MINUTES"
@@ -210,7 +211,7 @@ No app da Meta (passo a passo em docs/meta-setup.md):
   URL de retorno do login:     $(login_redirect_url)
                                (Business login settings > OAuth redirect URIs)
 EOF
-  if [ -n "$(env_get INSTAGRAM_APP_ID)" ]; then
+  if [ -n "$(env_get INSTAGRAM_APP_ID)" ] || { [ -n "$(env_get META_APP_ID)" ] && [ -n "$(env_get META_LOGIN_CONFIG_ID)" ]; }; then
     cat <<EOF
 
 Para ligar a sua conta: no painel, Configurações > Conectar com o Instagram.
@@ -224,7 +225,7 @@ Para ligar a sua conta, gere o token no app da Meta e depois:
   ./scripts/iw set-token     cola o token (sem eco) e guarda criptografado
   ./scripts/iw subscribe     inscreve a conta nos webhooks
   ./scripts/iw doctor        confere tudo e diz o que falta
-(Com o INSTAGRAM_APP_ID no .env, o painel ganha o botão "Conectar com o Instagram".)
+(Com META_APP_ID e META_LOGIN_CONFIG_ID no .env, o painel ganha o botão "Conectar com o Instagram".)
 EOF
   fi
   if [ -n "$(env_get MCP_TOKEN)" ]; then
@@ -377,31 +378,44 @@ say "Modo: $MODE"
 # ---- Meta app and contact -----------------------------------------------------------------
 
 step "App da Meta"
-say "Os dois segredos ficam no painel do app (docs/meta-setup.md, passo 3). Dá para"
-say "deixar em branco agora e preencher depois: a API só sobe quando os dois existirem."
-for key in META_APP_SECRET INSTAGRAM_APP_SECRET; do
+say "Os valores ficam no painel do app (docs/meta-setup.md, passo 3). Dá para deixar"
+say "em branco agora e preencher depois: a API só sobe com a chave secreta do app."
+
+read_secret() {  # read_secret KEY "label" required(0/1)
+  local key="$1" label="$2" current value
   current="$(env_get "$key")"
   value="${!key:-$current}"
   if [ -z "$value" ] && [ "$ASSUME_YES" = 0 ]; then
-    label="Chave secreta do app (Configurações > Básico)"
-    [ "$key" = INSTAGRAM_APP_SECRET ] && label="Chave secreta do app do Instagram (Instagram > Configuração da API)"
     ask_secret value "$label"
   fi
   if [ -n "$value" ] && ! [[ "$value" =~ ^[0-9a-fA-F]{32}$ ]]; then
     say "aviso: $key não parece um segredo da Meta (32 caracteres hex). Confira depois."
   fi
   env_set "$key" "$value"
-done
-app_id="${INSTAGRAM_APP_ID:-$(env_get INSTAGRAM_APP_ID)}"
-if [ -z "$app_id" ] && [ "$ASSUME_YES" = 0 ]; then
-  ask app_id "ID do app do Instagram (ao lado da chave secreta do app do Instagram; liga o botão Conectar, Enter pula)" ""
-fi
-app_id="${app_id//[[:space:]]/}"
-if [ -n "$app_id" ] && ! [[ "$app_id" =~ ^[0-9]{5,25}$ ]]; then
-  say "aviso: INSTAGRAM_APP_ID deve ter só números. Ficou em branco; preencha depois."
-  app_id=""
-fi
-env_set INSTAGRAM_APP_ID "$app_id"
+}
+
+read_digits() {  # read_digits KEY "label"
+  local key="$1" label="$2" value
+  value="${!key:-$(env_get "$key")}"
+  if [ -z "$value" ] && [ "$ASSUME_YES" = 0 ]; then
+    ask value "$label" ""
+  fi
+  value="${value//[[:space:]]/}"
+  if [ -n "$value" ] && ! [[ "$value" =~ ^[0-9]{5,25}$ ]]; then
+    say "aviso: $key deve ter só números. Ficou em branco; preencha depois."
+    value=""
+  fi
+  env_set "$key" "$value"
+}
+
+read_secret META_APP_SECRET "Chave secreta do app (Configurações do app > Básico)"
+read_digits META_APP_ID "ID do app (Configurações do app > Básico, no topo; Enter pula)"
+say "App novo (aba \"API setup with Unified login\"): informe o ID da configuração do login"
+say "e pule as duas perguntas do Instagram. App antigo (aba \"API setup with Instagram login\"):"
+say "pule o ID da configuração e informe as duas do Instagram."
+read_digits META_LOGIN_CONFIG_ID "ID da configuração do Facebook Login for Business (Unified login; Enter pula)"
+read_secret INSTAGRAM_APP_SECRET "Chave secreta do app do Instagram (só app antigo; Enter pula)"
+read_digits INSTAGRAM_APP_ID "ID do app do Instagram (só app antigo; Enter pula)"
 [ -n "$(env_get WEBHOOK_VERIFY_TOKEN)" ] || env_set WEBHOOK_VERIFY_TOKEN "$(random_hex 24)"
 [ -n "$(env_get META_GRAPH_API_VERSION)" ] || env_set META_GRAPH_API_VERSION "v25.0"
 
@@ -467,9 +481,9 @@ if [ "$START" = 0 ]; then
   exit 0
 fi
 
-if [ -z "$(env_get META_APP_SECRET)" ] || [ -z "$(env_get INSTAGRAM_APP_SECRET)" ]; then
+if [ -z "$(env_get META_APP_SECRET)" ]; then
   say ""
-  say "Faltam os segredos do app da Meta. Crie o app (docs/meta-setup.md, passos 1 a 3),"
+  say "Falta a chave secreta do app da Meta. Crie o app (docs/meta-setup.md, passos 1 a 3),"
   say "rode ./scripts/setup.sh de novo e ele sobe tudo."
   exit 0
 fi

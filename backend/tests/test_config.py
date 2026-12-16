@@ -19,13 +19,24 @@ def test_strong_secrets_are_accepted() -> None:
     assert len(settings.app_secrets()) == 2
 
 
-@pytest.mark.parametrize("name", list(strong_secrets()))
+@pytest.mark.parametrize("name", [n for n in strong_secrets() if n != "instagram_app_secret"])
 def test_missing_secret_refuses_to_start(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(name.upper(), raising=False)
     values = {"database_url": DB, **strong_secrets()}
     del values[name]
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **values)  # type: ignore[arg-type]
+
+
+def test_unified_login_app_needs_no_instagram_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INSTAGRAM_APP_SECRET", raising=False)
+    values = {"database_url": DB, **strong_secrets(), "instagram_app_secret": ""}
+    settings = Settings(_env_file=None, **values)  # type: ignore[arg-type]
+    assert settings.instagram_app_secret is None
+    assert len(settings.app_secrets()) == 1
+    assert not settings.unified_login_ready()
+    ready = build(meta_app_id="123456789", meta_login_config_id="987654321")
+    assert ready.unified_login_ready()
 
 
 @pytest.mark.parametrize(

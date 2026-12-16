@@ -40,7 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine = create_engine(settings.database_url)
         session_factory = create_session_factory(engine)
         http = httpx.AsyncClient(follow_redirects=False)
-        meta = MetaClient(http, settings.meta_graph_api_version)
+        meta = MetaClient(http, settings.meta_graph_api_version, settings.meta_unified_api_version)
         limiter = RateLimiter(session_factory, settings.private_reply_hourly_limit)
         dispatch_wake, worker_wake = asyncio.Event(), asyncio.Event()
 
