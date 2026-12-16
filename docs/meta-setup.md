@@ -150,16 +150,16 @@ Para o Chat: da segunda conta, mande uma mensagem no direct. Ela aparece em **Ch
 
 | Sintoma | Causa provável |
 |---|---|
-| Login pelo botão volta com "A Meta recusou o login" | URL de retorno não cadastrada ou diferente (passo 5), ou a permissão `instagram_business_manage_insights` não está no caso de uso (passo 4): o botão pede as cinco |
+| Login pelo botão volta com "A Meta recusou o login" | URL de redirecionamento não cadastrada ou diferente (passo 4.4), `META_LOGIN_CONFIG_ID` errado, ou falta permissão na configuração (passo 4). App antigo: URL de retorno ou uma das cinco permissões `instagram_business_*` (anexo) |
 | "the token has no Instagram account assigned" (login unificado) | A conta não é ativo da configuração, falta `business_management`, ou a conta não está no portfólio (passos 2.6 e 4) |
 | "Insufficient Developer Role" | A conta não está como testadora, ou o convite não foi aceito no app do Instagram (passo 5.3) |
 | Verificação do webhook falha | Token de verificação diferente do `.env`, instalação fora do ar, ou endereço sem HTTPS válido. Abra `https://SEU_ENDERECO/health` no navegador |
 | 401 em todo webhook (Diagnóstico ou `docker compose logs api`) | Segredo do app errado no `.env`. Confira os dois do passo 3 e rode `./scripts/setup.sh` de novo |
 | Nada chega ao comentar | App em Desenvolvimento (passo 8), campo `comments` não assinado (passo 6), conta não inscrita (passo 7), ou o comentário é da própria conta |
 | Mensagens no direct não chegam | Campo `messages` não assinado, ou a conta não foi reinscrita depois de incluí-lo (passo 7) |
-| `Failed to decrypt` (código 190) no `set-token` | O texto colado não é um token válido: colagem incompleta, caractere invisível do terminal, ou token do Facebook (`EAA...`) no lugar do token do Instagram (`IG...`) |
-| Erro de permissão ao enviar DM | Token sem `instagram_business_manage_messages` (passo 4). Gere um novo depois de adicionar a permissão |
-| Insights vazios | Token sem `instagram_business_manage_insights`. Adicione a permissão, gere um token novo e guarde com `set-token` |
+| `Failed to decrypt` (código 190) no `set-token` | O texto colado não é um token válido: colagem incompleta ou caractere invisível do terminal. Gere outro e cole numa linha só. Os dois começos valem: `EAA...` (app novo) e `IG...` (app antigo) |
+| Erro de permissão ao enviar DM | Token sem `instagram_manage_messages` (app antigo: `instagram_business_manage_messages`). Adicione no passo 4 e gere um token novo |
+| Insights vazios | Token sem `instagram_manage_insights` (app antigo: `instagram_business_manage_insights`). Adicione no passo 4, gere um token novo e guarde com `set-token` |
 | Parou de chegar depois de mudar o endereço | A URL de callback antiga ficou no app. Atualize no passo 6. Com o túnel rápido isso acontece a cada reinício do túnel |
 | Webhook chega mas a DM não sai | `./scripts/iw doctor` e a página Diagnóstico. Envio pausado, token recusado e fila parada aparecem lá |
 

@@ -31,7 +31,7 @@ O script pergunta o modo, o domínio (se houver), os segredos do app da Meta (oc
 
 Rodar de novo é seguro: segredos que já existem ficam. Para mudar de modo, rode com `--mode`. Para rever as URLs e valores da Meta (e a URL do MCP): `./scripts/setup.sh --show`.
 
-Sem perguntas (agentes, CI): `./scripts/setup.sh --mode domain --yes`, com as respostas no ambiente (`IW_DOMAIN`, `IW_LEGAL_EMAIL`, `IW_ADMIN_PASSWORD`, `META_APP_SECRET`, `INSTAGRAM_APP_SECRET`...). A lista completa está no topo do script.
+Sem perguntas (agentes, CI): `./scripts/setup.sh --mode domain --yes`, com as respostas no ambiente (`IW_DOMAIN`, `IW_LEGAL_EMAIL`, `IW_ADMIN_PASSWORD`, `META_APP_SECRET`, `META_APP_ID`, `META_LOGIN_CONFIG_ID`...; app antigo: `INSTAGRAM_APP_SECRET` e `INSTAGRAM_APP_ID`). A lista completa está no topo do script.
 
 ## Modos
 
